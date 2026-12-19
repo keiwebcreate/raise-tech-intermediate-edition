@@ -1,0 +1,24 @@
+# E2E テスト（Playwright）のときだけ読み込む設定（docs/e2e-testing.md）
+# 起動は Playwright が自動で行う（e2e/playwright.config.ts の webServer）：.\gradlew.bat bootRun --args=--spring.profiles.active=e2e
+# dev の代わりに読むので、dev の設定（SQL の DEBUG ログ・Swagger）は入らない
+spring:
+  datasource:
+    # 開発用の sns_app とは別の DB（同じ 5433 の PostgreSQL の中）。E2E のデータ（e2euser_）だけを入れる
+    # 作るのは e2e フォルダで npm run db:create（最初の1回だけ）。テーブルはこのサーバーの起動のときに Flyway が作る
+    url: jdbc:postgresql://localhost:5433/sns_app_e2e
+
+logging:
+  structured:
+    ecs:
+      service:
+        environment: e2e
+
+app:
+  auth:
+    # WebKit（Safari の代わり）は http://localhost に Secure の Cookie を送らないことがある。
+    # E2E のときだけ Secure を外す（性能テストの perf と同じ）。本番・開発は true のまま
+    cookie-secure: false
+  storage:
+    # 開発と同じ S3Mock（compose.yaml の s3）。画像付きの投稿・アイコンのテストで使う
+    bucket: raisetechtimeline-dev
+    endpoint: http://localhost:9090

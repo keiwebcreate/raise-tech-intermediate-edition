@@ -2,7 +2,7 @@
 
 | 項目 | 内容 |
 |---|---|
-| 版 | 0.8 |
+| 版 | 0.9 |
 | 作成日 | 2026-11-08 |
 | 状態 | たたき台（ユーザーの確認待ち） |
 
@@ -58,6 +58,8 @@
 | JaCoCo | **0.8.16**（2026-11-21 に最新を確認。Java 25 に対応） | サーバーのカバレッジ（テストが通った行・分かれ道の割合）の報告。目標の数字は決めない |
 | Checkstyle・SpotBugs | 14.4.0・4.10.5 | コードのチェック（トレロ風アプリと同じ設定。`.\gradlew.bat check` で走る） |
 | **Gatling**（公式の Gradle プラグイン `io.gatling.gradle`） | **3.17.0**（2026-12-19 に Gradle Plugin Portal・Maven Central で最新を確認。プラグインと本体は同じ版） | 性能テスト（講義と同じ道具）。利用者の動き（シナリオ）を Java で書き、たくさんの利用者のふりをして API を呼び、応答時間（p95 など）を測る。HTML の報告を作る。`check` では流れず、`.\gradlew.bat perfTest` などで好きなときに流す（[performance-testing.md](performance-testing.md)） |
+| **Playwright**（`@playwright/test`） | **1.66.1**（2026-12-19 に npm で最新を確認） | E2E テストと画面の速さ（講義と同じ道具）。本物のブラウザ（Chrome・Edge・Firefox・WebKit・スマホのまね）を動かして画面を操作する。フォルダは `e2e/`（画面とは別の npm のまとまり。Node.js 24・TypeScript 7.1）。好きなときに流す（[e2e-testing.md](e2e-testing.md)） |
+| **@axe-core/playwright** | **4.14.1**（2026-12-19 に npm で最新を確認） | E2E テストの中で、アクセシビリティ（WCAG 2.1 AA）の違反を調べる（講義と同じ道具） |
 
 ### 2.3 データベース
 
@@ -101,8 +103,9 @@
 | 画像・動画・S3 の道具 | Maven Central（2026-11-08。AWS SDK 2.57.11、Thumbnailator 0.4.21、TwelveMonkeys 3.15.3、webp-imageio 0.11.0、metadata-extractor 2.22.0、S3Mock 5.2.3） |
 | 画面のライブラリ | `npm view`（2026-11-08。環境構築のときに入れた版） |
 | Gatling | Gradle Plugin Portal（`io.gatling.gradle`）・Maven Central（`gatling-charts-highcharts`）の maven-metadata.xml（2026-12-19。3.17.0） |
+| Playwright・axe-core | `npm view @playwright/test`・`npm view @axe-core/playwright`（2026-12-19。1.66.1・4.14.1） |
 
-実際に使っている版の正は、`backend/build.gradle` と `frontend/package.json`・`package-lock.json`。この表は人が読むための一覧なので、版を上げたらここも直す。
+実際に使っている版の正は、`backend/build.gradle` と `frontend/package.json`・`e2e/package.json` と各 `package-lock.json`。この表は人が読むための一覧なので、版を上げたらここも直す。
 
 ## 5. 改訂履歴
 
@@ -116,3 +119,4 @@
 | 0.6 | 2026-11-21 | 単体テスト（#49）のために Mockito・JaCoCo 0.8.16 を追加 |
 | 0.7 | 2026-11-21 | 画面の部品・フックのテスト（#53）のために React Testing Library 16.3.3・jsdom 31.0.1・Vitest のカバレッジを追加。Vitest を 5.1.1 に |
 | 0.8 | 2026-12-19 | 性能テスト（#61）のために Gatling 3.17.0 を追加 |
+| 0.9 | 2026-12-19 | E2E テスト（#64）のために Playwright 1.66.1・@axe-core/playwright 4.14.1 を追加 |

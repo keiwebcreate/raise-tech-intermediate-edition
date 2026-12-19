@@ -12,21 +12,29 @@ import { defineConfig } from 'vitest/config'
 // - frame-ancestors（ほかのサイトへの埋め込みの禁止）は <meta> では効かないので、AWS で配信する側のヘッダーで付ける
 const S3_ORIGIN = 'https://*.s3.ap-southeast-2.amazonaws.com'
 
-const CONTENT_SECURITY_POLICY = [
-  "default-src 'self'",
-  "script-src 'self'",
-  "style-src 'self' 'unsafe-inline'",
-  `img-src 'self' data: blob: ${S3_ORIGIN}`,
-  `media-src 'self' blob: ${S3_ORIGIN}`,
-  `connect-src 'self' ${S3_ORIGIN}`,
-  "object-src 'none'",
-  "base-uri 'self'",
-  "form-action 'self'",
-].join('; ')
+// E2E テスト（e2e/。docs/e2e-testing.md）のときは、本番用の画面を --mode e2e で作る。
+// 画像は手元の S3Mock（compose.yaml の s3）から読むので、そのときだけ S3Mock の住所も許す。本番の CSP は変えない
+const E2E_MODE = 'e2e'
+const S3_MOCK_ORIGIN = 'http://localhost:9090'
+
+function contentSecurityPolicy(mode: string): string {
+  const s3 = mode === E2E_MODE ? `${S3_ORIGIN} ${S3_MOCK_ORIGIN}` : S3_ORIGIN
+  return [
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self' 'unsafe-inline'",
+    `img-src 'self' data: blob: ${s3}`,
+    `media-src 'self' blob: ${s3}`,
+    `connect-src 'self' ${s3}`,
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+  ].join('; ')
+}
 
 // 本番用に作る HTML（npm run build）にだけ、CSP の <meta> を入れる。
 // 開発中の Vite は、画面を書き換えるためのスクリプトを HTML に埋め込むので、入れると動かなくなる
-function contentSecurityPolicy(): Plugin {
+function contentSecurityPolicyMeta(mode: string): Plugin {
   return {
     name: 'content-security-policy',
     apply: 'build',
@@ -34,7 +42,7 @@ function contentSecurityPolicy(): Plugin {
       return [
         {
           tag: 'meta',
-          attrs: { 'http-equiv': 'Content-Security-Policy', content: CONTENT_SECURITY_POLICY },
+          attrs: { 'http-equiv': 'Content-Security-Policy', content: contentSecurityPolicy(mode) },
           injectTo: 'head-prepend',
         },
       ]
@@ -43,8 +51,12 @@ function contentSecurityPolicy(): Plugin {
 }
 
 // https://vite.dev/config/
-export default defineConfig({
-  plugins: [react(), contentSecurityPolicy()],
+export default defineConfig(({ mode }) => ({
+  plugins: [react(), contentSecurityPolicyMeta(mode)],
+  build: {
+    // E2E 用の画面は別のフォルダに作る（本番用の dist と混ぜない）
+    outDir: mode === E2E_MODE ? 'dist-e2e' : 'dist',
+  },
   server: {
     // 画面のポートは 5174 に決めている（CLAUDE.md。前のアプリの 5173 とぶつからないように）。
     // 使われていたら、勝手にずらさずエラーで止める
@@ -76,4 +88,4 @@ export default defineConfig({
       reporter: ['text-summary', 'html'],
     },
   },
-})
+}))

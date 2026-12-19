@@ -121,6 +121,22 @@ describe('SearchPage：打って検索する', () => {
     expect(searchApi.mock.calls.at(-1)?.[0]).toBe('太郎')
   })
 
+  it('変換の途中に入力のイベントが来ないまま確定しても、言葉が消えずに検索する（音声入力・Firefox の E2E）', async () => {
+    setup()
+    const box = searchBox() as HTMLInputElement
+    vi.useFakeTimers()
+
+    fireEvent.compositionStart(box)
+    // 欄の中身だけが変わり、change は来ない
+    box.value = '太郎'
+    fireEvent.compositionEnd(box)
+    await waitMs(500)
+
+    expect(box).toHaveValue('太郎')
+    expect(searchApi).toHaveBeenCalled()
+    expect(searchApi.mock.calls.at(-1)?.[0]).toBe('太郎')
+  })
+
   it('先頭の @ は無視して探す（3章）', async () => {
     const { user } = setup()
 

@@ -10,6 +10,8 @@ lerna-debug.log*
 node_modules
 dist
 dist-ssr
+# E2E テスト用に作った画面（npm run build -- --mode e2e。e2e/playwright.config.ts）
+dist-e2e
 *.local
 
 # Editor directories and files
