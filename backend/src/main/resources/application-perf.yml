@@ -1,0 +1,24 @@
+# 性能テスト（Gatling）のときだけ読み込む設定（docs/performance-testing.md）
+# 起動：.\gradlew.bat bootRun --args="--spring.profiles.active=perf"
+# dev の代わりに読むので、dev の設定（SQL の DEBUG ログ・Swagger）は入らない。測る値を本番に近づけるため
+spring:
+  datasource:
+    # 開発用の sns_app とは別の DB（同じ 5433 の PostgreSQL の中）。性能テストのデータ（perfuser）だけを入れる
+    # 作るのは .\gradlew.bat createPerfDb（最初の1回だけ）。テーブルはこのサーバーの起動のときに Flyway が作る
+    url: jdbc:postgresql://localhost:5433/sns_app_perf
+
+logging:
+  structured:
+    ecs:
+      service:
+        environment: performance
+
+app:
+  auth:
+    # Gatling は http://localhost に Secure の Cookie を送らない（ブラウザと違い、localhost を特別に扱わない）。
+    # 性能テストのときだけ Secure を外す。本番・開発は true のまま
+    cookie-secure: false
+  storage:
+    # 開発と同じ S3Mock（compose.yaml の s3）。性能テストでは画像・動画は送らない
+    bucket: raisetechtimeline-dev
+    endpoint: http://localhost:9090

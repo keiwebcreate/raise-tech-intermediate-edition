@@ -2,8 +2,8 @@
 
 | 項目 | 内容 |
 |---|---|
-| 版 | 0.4（2026-11-21） |
-| 関係する要件 | N-43（自動テスト）・[tech-stack.md](tech-stack.md) |
+| 版 | 0.5（2026-12-19） |
+| 関係する要件 | N-43（自動テスト）・N-11・N-12（性能。⑤）・[tech-stack.md](tech-stack.md) |
 
 ## 1. テストの種類と分担
 
@@ -15,10 +15,12 @@
 | ② Mapper（SQL）のテスト | MyBatis の SQL だけ（並び順・数え方・続きの読み方・重なり・本人の条件・削除のつながり・DB の決まり） | `@MybatisTest`・Testcontainers | `backend/src/test/.../*MapperTest.java` | できた（#51） |
 | ③ 結合テスト（サーバー） | API を呼んで、Controller → Service → Mapper → DB まで通す。認証・CSRF・エラーの形・N+1 にしないこと | `@SpringBootTest`・`@AutoConfigureMockMvc`・Testcontainers | `backend/src/test/.../*ApiTest.java` | できた（各機能の PR） |
 | ④ 画面の単体テスト | 画面のロジック（文字数・日時・状態の変わり方）、フック・部品（押したら表示がどう変わるか・入力の確かめ・エラーの文言・画面の移り先） | Vitest・React Testing Library・jsdom | `frontend/src/**/*.test.ts(x)` | できた（関数は各機能の PR、フック・部品は #53） |
+| ⑤ 性能テスト（**好きなときに流す**） | 速さ。投稿1万件・10人が同時に使っても、タイムラインの最初の20件が1秒以内か（N-11・N-12）。人数を増やしたときの限界 | Gatling | `backend/src/gatling/` | できた（#61）。[performance-testing.md](performance-testing.md) |
 
 - 単体テストは速く、結合テストでは起こしにくい道（同時に押された・S3 が失敗した・使用済みのトークンが使われた など）を「にせもの」で起こして確かめる
 - 結合テストは本物に近い。単体テストで「にせもの」にした部分（SQL・Spring Security・JSON の形）が正しくつながっているかを確かめる
 - 同じことを両方で確かめてもよい。ただし、単体テストは**判断**、結合テストは**つながり**を中心にする
+- ①〜④ は `.\gradlew.bat check`・`npm test` で毎回流す。⑤ 性能テストは数分かかり、サーバーと DB を起動してデータを入れてから流すので、`check` には入れず、別のコマンドで好きなときに流す（講義の方針）
 
 ## 2. テスト用の DB
 
@@ -108,6 +110,7 @@
 | 画面 | `npm test`（`frontend`） | Vitest（関数・フック・部品） |
 | 画面（カバレッジ） | `npm run test:coverage`（`frontend`） | Vitest とカバレッジの報告 |
 | 画面（一部だけ） | `npx vitest run src/features/search` | そのフォルダ（ファイル）のテストだけ |
+| 性能テスト | `.\gradlew.bat perfTest`・`perfTestStress`（`backend`） | Gatling。先にサーバーを perf で起動し、`seedPerfData` でデータを入れる（[performance-testing.md](performance-testing.md) 5章） |
 
 ## 6. 改訂履歴
 
@@ -117,3 +120,4 @@
 | 0.2 | 2026-11-21 | Mapper のテスト（#51）を追加。作り（2.1）と見つかったこと（3.1） |
 | 0.3 | 2026-11-21 | 画面のフック・部品のテスト（#53）を追加。作り（2.2）・見つかったこと（3.1）・画面のカバレッジ（4章）・コマンド（5章） |
 | 0.4 | 2026-11-21 | ログのテスト（#55）を追加（2.3） |
+| 0.5 | 2026-12-19 | 性能テスト（#61。Gatling）を ⑤ として追加（1章の表・5章のコマンド）。中身は performance-testing.md |
