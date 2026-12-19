@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+	性能テスト（Gatling）のときのログの設定（docs/performance-testing.md）。
+	これがないと Logback の初期値（DEBUG）になり、Gatling や Netty の細かいログが大量に出る。
+	INFO 以上だけを出す
+	（Gatling の公式のサンプルと同じ名前のファイル。Gatling を動かすときだけ読み込まれ、アプリのログには関係しない）
+-->
+<configuration>
+
+	<appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+		<encoder>
+			<pattern>%d{HH:mm:ss.SSS} [%-5level] %logger{15} - %msg%n%rEx</pattern>
+		</encoder>
+		<immediateFlush>false</immediateFlush>
+	</appender>
+
+	<!-- リクエストの中身は出さない。DEBUG にすると失敗したリクエストだけ、TRACE にするとすべてのリクエストを出す -->
+	<logger name="io.gatling.http.engine.response" level="INFO"/>
+
+	<root level="INFO">
+		<appender-ref ref="CONSOLE"/>
+	</root>
+
+</configuration>

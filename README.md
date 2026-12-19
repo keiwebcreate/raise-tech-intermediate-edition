@@ -59,6 +59,25 @@ RaiseTech 中級編の課題（学習目的）として、フロントエンド�
 
 詳細は [テスト方針](docs/testing.md) を参照。
 
+### 性能テスト（好きなときに流す）
+
+上のテストとは別に、**Gatling** で性能テスト（パフォーマンステスト）を用意している。数分かかり、サーバーと DB を起動してデータを入れてから流すので、`check` では流れず、必要なとき（SQL・索引を変えたとき、デプロイの前など）に手で流す。
+
+- 要件「同時に10人ほど」（N-11）・「投稿1万件でも、タイムラインの最初の20件がおおむね1秒以内」（N-12）を、**p95**（100回のうち95回はこれより速い）で確かめる。合格の目安を満たさないと失敗で終わる
+- ① 基準（1人）② 負荷（10人）③ ストレス（10 → 100人に増やして限界を見る）の3つと、遅くなりそうな SQL の実行計画（EXPLAIN）
+- データは開発用とは別の DB（`sns_app_perf`）に入れる（利用者100人・投稿1万件・いいね3万件など）
+- 手元のテスト環境でだけ流す。AWS では流さない（費用がかかるため。学習の一環として手元で行う）
+- 2026-12-19 の手元での結果：10人でもタイムラインの p95 は数十ミリ秒（目安の1秒より十分に速い）
+
+| コマンド（`backend/`） | すること |
+|---|---|
+| `.\gradlew.bat createPerfDb` | 性能テストの DB を作る（最初の1回） |
+| `.\gradlew.bat bootRun --args="--spring.profiles.active=perf"` | サーバーを性能テストの設定で起動 |
+| `.\gradlew.bat seedPerfData`・`cleanPerfData` | データを入れる・消す |
+| `.\gradlew.bat perfTest`・`perfTestStress` | ① 基準 → ② 負荷・③ ストレス |
+
+詳細は [性能テスト](docs/performance-testing.md) を参照。
+
 ## ログ・監視・運用
 
 本番（AWS）で起きたことを後から調べられ、障害に気づいて直せるように、ログ・監視・運用・障害対応の決まりを文書にしている。運用と障害対応はデプロイの前のたたき台で、デプロイのときに確かめて直す。
@@ -78,7 +97,7 @@ RaiseTech 中級編の課題（学習目的）として、フロントエンド�
 ```
 Intermediate_edition/
 ├── frontend/          # フロントエンド（React + Vite）
-├── backend/           # バックエンド（Spring Boot）
+├── backend/           # バックエンド（Spring Boot）。src/gatling/ は性能テスト（Gatling）
 ├── compose.yaml       # 開発用の PostgreSQL 18 と S3Mock（S3 の代わり）（Docker）
 ├── terraform/         # インフラ構成（AWS / Terraform）※これから作る
 ├── mockup/            # 動くモックアップ（HTML・CSS・JavaScript）。index.html をブラウザで開く
@@ -97,6 +116,7 @@ Intermediate_edition/
 │   ├── database-design.md       # データベース設計書
 │   ├── tech-stack.md            # 技術スタック
 │   ├── testing.md               # テスト方針
+│   ├── performance-testing.md   # 性能テスト
 │   ├── logging.md               # ログ設計書
 │   ├── operations.md            # 運用設計書
 │   ├── incident-response.md     # 障害対応書
@@ -125,3 +145,4 @@ Intermediate_edition/
 | 15 | [docs/logging.md](docs/logging.md) | ログ設計書（構造化ログ〈JSON・ECS〉、重さの決まり、出すもの・出さないもの、CloudWatch での見方） |
 | 16 | [docs/operations.md](docs/operations.md) | 運用設計書（監視と知らせ、費用と片付け、バックアップと戻し方、定期の作業、デプロイと戻し方、秘密の値の入れ替え） |
 | 17 | [docs/incident-response.md](docs/incident-response.md) | 障害対応書（障害のときの流れ、よくある障害ごとの調べ方と直し方、記録の残し方） |
+| 18 | [docs/performance-testing.md](docs/performance-testing.md) | 性能テスト（Gatling。p95 の見方、シナリオと合格の目安、データの作り方、流し方、結果と実行計画） |

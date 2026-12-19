@@ -2,7 +2,7 @@
 
 | 項目 | 内容 |
 |---|---|
-| 版 | 0.7 |
+| 版 | 0.8 |
 | 作成日 | 2026-11-08 |
 | 状態 | たたき台（ユーザーの確認待ち） |
 
@@ -57,6 +57,7 @@
 | Mockito | Spring Boot が決める | 単体テストで、DB・S3 などの「にせもの」を作る（[testing.md](testing.md)） |
 | JaCoCo | **0.8.16**（2026-11-21 に最新を確認。Java 25 に対応） | サーバーのカバレッジ（テストが通った行・分かれ道の割合）の報告。目標の数字は決めない |
 | Checkstyle・SpotBugs | 14.4.0・4.10.5 | コードのチェック（トレロ風アプリと同じ設定。`.\gradlew.bat check` で走る） |
+| **Gatling**（公式の Gradle プラグイン `io.gatling.gradle`） | **3.17.0**（2026-12-19 に Gradle Plugin Portal・Maven Central で最新を確認。プラグインと本体は同じ版） | 性能テスト（講義と同じ道具）。利用者の動き（シナリオ）を Java で書き、たくさんの利用者のふりをして API を呼び、応答時間（p95 など）を測る。HTML の報告を作る。`check` では流れず、`.\gradlew.bat perfTest` などで好きなときに流す（[performance-testing.md](performance-testing.md)） |
 
 ### 2.3 データベース
 
@@ -99,6 +100,7 @@
 | MyBatis・jjwt | Maven Central（2026-11-08。4.1.0・0.13.0）。MyBatis の Spring Boot 4 対応は公式サイトの対応表で確認 |
 | 画像・動画・S3 の道具 | Maven Central（2026-11-08。AWS SDK 2.57.11、Thumbnailator 0.4.21、TwelveMonkeys 3.15.3、webp-imageio 0.11.0、metadata-extractor 2.22.0、S3Mock 5.2.3） |
 | 画面のライブラリ | `npm view`（2026-11-08。環境構築のときに入れた版） |
+| Gatling | Gradle Plugin Portal（`io.gatling.gradle`）・Maven Central（`gatling-charts-highcharts`）の maven-metadata.xml（2026-12-19。3.17.0） |
 
 実際に使っている版の正は、`backend/build.gradle` と `frontend/package.json`・`package-lock.json`。この表は人が読むための一覧なので、版を上げたらここも直す。
 
@@ -113,3 +115,4 @@
 | 0.5 | 2026-11-21 | API 仕様書（Swagger）のために springdoc-openapi 3.2.0 を追加 |
 | 0.6 | 2026-11-21 | 単体テスト（#49）のために Mockito・JaCoCo 0.8.16 を追加 |
 | 0.7 | 2026-11-21 | 画面の部品・フックのテスト（#53）のために React Testing Library 16.3.3・jsdom 31.0.1・Vitest のカバレッジを追加。Vitest を 5.1.1 に |
+| 0.8 | 2026-12-19 | 性能テスト（#61）のために Gatling 3.17.0 を追加 |

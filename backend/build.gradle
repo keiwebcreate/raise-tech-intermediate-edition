@@ -7,6 +7,9 @@ plugins {
 	id 'com.github.spotbugs' version '6.5.13'
 	// カバレッジ（テストが通った行・分かれ道の割合）を測る。報告は build/reports/jacoco/test/html/index.html
 	id 'jacoco'
+	// 性能テスト（Gatling。講義と同じ道具）。シナリオは src/gatling/java。check・test・build では流れない
+	// 流すのは .\gradlew.bat perfTest など（docs/performance-testing.md）。2026-12-19 に最新を確認
+	id 'io.gatling.gradle' version '3.17.0'
 }
 
 group = 'io.github.keiwebcreate'
@@ -134,3 +137,79 @@ tasks.withType(com.github.spotbugs.snom.SpotBugsTask).configureEach {
 		}
 	}
 }
+
+// ============================================================================================
+// 性能テスト（Gatling。docs/performance-testing.md）。好きなときに流す。check・test・build では流れない
+//   1. .\gradlew.bat createPerfDb   … 性能テスト用の DB（sns_app_perf）を作る（最初の1回だけ）
+//   2. .\gradlew.bat bootRun --args="--spring.profiles.active=perf"   … サーバーを起動（Flyway がテーブルを作る）
+//   3. .\gradlew.bat seedPerfData   … データを入れる（perfuser の100人・投稿1万件など。何度流しても同じ形に戻る）
+//   4. .\gradlew.bat perfTest       … ① 基準（1人）→ ② 負荷（10人。N-11・N-12 の合否）
+//      .\gradlew.bat perfTestStress … ③ ストレス（人数を増やして限界を見る。合否なし）
+//   5. .\gradlew.bat cleanPerfData  … データを消す
+// 報告は build/reports/gatling/<シナリオ名>-<日時>/index.html
+// ============================================================================================
+
+gatling {
+	// シナリオは HTTP で API を呼ぶだけで、アプリのクラスは使わない。アプリの部品（Spring・Netty・Jackson など）が
+	// Gatling の部品と混ざって版がぶつからないように、本体（main）とテスト（test）のクラスは読み込まない
+	includeMainOutput = false
+	includeTestOutput = false
+}
+
+// シナリオのコンパイルで、推奨されない（いずれ消える）書き方を使ったら、どこかを詳しく出す
+tasks.named('compileGatlingJava') {
+	options.compilerArgs << '-Xlint:deprecation'
+}
+
+// シナリオ（Simulation）のクラスを1つ流すタスクを作る
+def perfPackage = 'io.github.keiwebcreate.raisetechtimeline.perf'
+def gatlingSimulation = { String name, String simulation, String text ->
+	tasks.register(name, io.gatling.gradle.GatlingRunTask) {
+		group = 'performance'
+		description = text
+		simulationClassName = "${perfPackage}.${simulation}"
+		// 「どのシナリオを流しますか」と聞かずに流す
+		nonInteractive = true
+		gatlingRuntimeClasspath = sourceSets.gatling.runtimeClasspath
+		// 毎回流す（入力が変わっていなくても、「最新なので飛ばす」にしない）
+		outputs.upToDateWhen { false }
+	}
+}
+
+def perfTestBaseline = gatlingSimulation('perfTestBaseline', 'TimelineBaselineSimulation',
+		'① 基準：1人でタイムラインを読む（N-12 の目安）')
+def perfTestLoad = gatlingSimulation('perfTestLoad', 'TimelineLoadSimulation',
+		'② 負荷：10人が同時に使う（N-11・N-12 の合否）')
+perfTestLoad.configure { mustRunAfter perfTestBaseline }
+
+tasks.register('perfTest') {
+	group = 'performance'
+	description = '性能テストの ① 基準 → ② 負荷 を続けて流す（サーバーを perf で起動し、seedPerfData してから）'
+	dependsOn perfTestBaseline, perfTestLoad
+}
+
+gatlingSimulation('perfTestStress', 'StressSimulation', '③ ストレス：人数を 10 → 25 → 50 → 100人と増やす（合否なし）')
+
+// Docker の PostgreSQL（compose.yaml の db）の中の psql に、SQL を流すタスクを作る。
+// コンテナの中から接続するので、パスワードは要らない（compose.yaml の db の中だけで有効な接続）
+def composeDir = projectDir.parentFile
+def perfSqlDir = file('src/gatling/resources/sql')
+def psqlTask = { String name, String text, String database, String sqlFile ->
+	tasks.register(name, Exec) {
+		group = 'performance'
+		description = text
+		workingDir = composeDir
+		commandLine 'docker', 'compose', 'exec', '-T', 'db',
+				'psql', '-U', 'sns_app_user', '-d', database, '-v', 'ON_ERROR_STOP=1', '-q', '-f', '-'
+		def sql = new File(perfSqlDir, sqlFile)
+		inputs.file(sql)
+		doFirst {
+			standardInput = new ByteArrayInputStream(sql.bytes)
+		}
+	}
+}
+
+psqlTask('createPerfDb', '性能テスト用の DB（sns_app_perf）を作る（すでにあれば何もしない）', 'sns_app', 'create-perf-db.sql')
+psqlTask('seedPerfData', '性能テストのデータを入れる（先に cleanPerfData と同じ消し方をする）', 'sns_app_perf', 'seed-perf-data.sql')
+psqlTask('cleanPerfData', '性能テストのデータ（perfuser）を消す', 'sns_app_perf', 'cleanup-perf-data.sql')
+psqlTask('explainPerf', '遅くなりそうな SQL の実行計画（EXPLAIN ANALYZE）を出す', 'sns_app_perf', 'explain-perf.sql')
