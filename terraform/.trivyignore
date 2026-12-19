@@ -1,0 +1,71 @@
+# Trivy（設定ミスを調べる道具）の指摘のうち、今の構成で承知のうえで選んでいるもの。
+# 理由と決めた日を書いて外す。構成を変えたら、ここも見直す（docs/infrastructure.md）。
+# 使い方（Intermediate_edition で）：trivy config --skip-files "**/*.tfplan" --ignorefile terraform/.trivyignore terraform
+
+# ALB がインターネットに公開されている（alb.tf）
+# CloudFront の入口にするため。セキュリティグループは CloudFront の住所の一覧からの 80 番だけで、
+# 秘密のヘッダー（X-Origin-Verify）がない通信は固定の 403（infrastructure.md 6.1）。2026-12-20
+AWS-0053
+
+# ALB のリスナーが HTTP（alb.tf）
+# 独自ドメインがなく、ALB に付ける証明書がないため。CloudFront → ALB は HTTP で、この区間は暗号化されない
+# （infrastructure.md に明記。CloudFront への入口は HTTPS）。独自ドメインを使うときに HTTPS にする。2026-12-20
+AWS-0054
+
+# ECR のイメージを自分の鍵（KMS）で暗号化していない（ecr.tf）
+# AWS が管理する鍵で暗号化されている。自分の鍵は月 1 USD かかる。2026-12-20
+AWS-0033
+
+# CloudWatch のロググループを自分の鍵（KMS）で暗号化していない（ecs.tf）
+# AWS が管理する鍵で暗号化されている。自分の鍵は月 1 USD かかる。2026-12-20
+AWS-0017
+
+# ECS の Container Insights（詳しいメトリクス）がない（ecs.tf）
+# 有料のメトリクスが増える。監視は大事な数か所のアラームだけ（operations.md 2.1）。2026-12-20
+AWS-0034
+
+# SNS のトピックを暗号化していない（monitoring.tf）
+# AWS が管理する鍵（aws/sns）で暗号化すると、CloudWatch のアラームが知らせを送れなくなる。
+# 自分の鍵（月 1 USD）にするほどの中身ではない（アラームの名前と状態だけ）。2026-12-20
+AWS-0095
+
+# S3 のアクセスの記録がない（s3.tf。画面用・メディア用）
+# 記録を置く S3 が要り、料金と作業が増える。短い期間だけ動かす前提。2026-12-20
+AWS-0089
+
+# S3 のバージョン管理がない（s3.tf。画面用・メディア用）
+# 画面は何度でも作り直せる。メディアは tmp/ の自動削除があり、古い版を残すと保管料が増える。2026-12-20
+AWS-0090
+
+# S3 を自分の鍵（KMS）で暗号化していない（s3.tf。画面用・メディア用）
+# S3 の標準の暗号化（SSE-S3）がかかっている。自分の鍵は月 1 USD かかる。2026-12-20
+AWS-0132
+
+# CloudFront のアクセスの記録がない（cloudfront.tf）
+# 記録を置く S3 が要り、料金と作業が増える。アクセスの記録は Spring Boot（RequestLoggingFilter）が CloudWatch Logs に出している。2026-12-20
+AWS-0010
+
+# CloudFront に WAF（攻撃のパターンを見て止める仕組み）がない（cloudfront.tf）
+# WAF は月 5 USD〜で、月 20 USD の上限の中では重い。ログインの総当たりは、アプリの回数制限で守っている。2026-12-20
+AWS-0011
+
+# VPC フローログ（通信の記録）がない（network.tf）
+# 記録の保存に料金がかかる。短い期間だけ動かす前提。2026-12-20
+AWS-0178
+
+# RDS の Performance Insights（性能の記録）がない（rds.tf）
+# 監視のための機能。今の規模では要らない。2026-12-20
+AWS-0133
+
+# RDS で IAM での DB 認証を使っていない（rds.tf）
+# アプリはパスワード（Parameter Store）でつなぐ形にした（infrastructure.md 6.2）。2026-12-20
+AWS-0176
+
+# RDS の削除の保護がない（rds.tf）
+# 確かめたらすぐ terraform destroy で消す前提（operations.md）。2026-12-20
+AWS-0177
+
+# ECS のタスクのセキュリティグループが、外への 443 番をすべての住所に許している（security_groups.tf）
+# ECR・Parameter Store・CloudWatch Logs・S3 の AWS の API へ、パブリック IP から出るため。
+# 住所を絞るには VPC エンドポイント（有料）が要る。ポートは 443 番だけ。2026-12-20
+AWS-0104

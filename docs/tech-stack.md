@@ -2,7 +2,7 @@
 
 | 項目 | 内容 |
 |---|---|
-| 版 | 1.2 |
+| 版 | 1.3 |
 | 作成日 | 2026-11-08 |
 | 状態 | たたき台（ユーザーの確認待ち） |
 
@@ -73,7 +73,7 @@
 | もの | 説明 |
 |---|---|
 | AWS | シドニーリージョン（ap-southeast-2）。画面は S3＋CloudFront、API は CloudFront → ALB → **ECS Fargate**（Spring Boot のコンテナ）→ RDS。画像・動画は S3（[infrastructure.md](infrastructure.md)）。EC2・Nginx は使わない（2026-12-19、ユーザーの決定） |
-| Terraform | **1.17**（2026-11-08 に最新を確認。1.17.1）。AWS の部品をコードで書いて作る道具（講義と同じ）。AWS 用のプロバイダーは 6 系（6.72.0）。ファイルは `terraform/` |
+| Terraform | **1.17**（2026-12-20 に最新を確認。1.17.3）。AWS の部品をコードで書いて作る道具（講義と同じ）。AWS 用のプロバイダー（`hashicorp/aws`）は 6 系（6.75.0）、`hashicorp/random` は 3.9（3.9.1）。ファイルは `terraform/`。設定ミスの検査は Trivy（`terraform/.trivyignore`） |
 | ECS Fargate・ECR | 本番の Spring Boot を、コンテナ（Java 25 の Linux のイメージ）にして動かす。イメージは ECR に置く。イメージの土台は `eclipse-temurin:25-jre-noble`（Ubuntu 24.04 LTS・Java 25。2026-12-20 に Docker Hub で確認。CPU は x86_64）。`backend/Dockerfile`（infrastructure.md 4章） |
 | Docker | 開発中の PostgreSQL・S3Mock と、テスト（Testcontainers）。本番のイメージ作り |
 | Git・GitHub | ソース管理。PR と main への push で、**GitHub Actions** が自動でテストを流す（CI。#66。`.github/workflows/` の3つ。[testing.md](testing.md) 6章） |
@@ -100,7 +100,7 @@
 |---|---|
 | Spring Boot | https://spring.io/projects/spring-boot （2026-11-08。4.1.2） |
 | Material UI | `npm view @mui/material`（2026-11-08。9.5.0。React 19 に対応） |
-| Terraform | HashiCorp の更新確認 API（2026-11-08。1.17.1）、AWS プロバイダーは Terraform Registry（6.72.0） |
+| Terraform | HashiCorp の更新確認 API（2026-12-20。1.17.3）、プロバイダーは Terraform Registry（aws 6.75.0・random 3.9.1） |
 | MyBatis・jjwt | Maven Central（2026-11-08。4.1.0・0.13.0）。MyBatis の Spring Boot 4 対応は公式サイトの対応表で確認 |
 | 画像・動画・S3 の道具 | Maven Central（2026-11-08。AWS SDK 2.57.11、Thumbnailator 0.4.21、TwelveMonkeys 3.15.3、webp-imageio 0.11.0、metadata-extractor 2.22.0、S3Mock 5.2.3） |
 | 画面のライブラリ | `npm view`（2026-11-08。環境構築のときに入れた版） |
@@ -126,3 +126,4 @@
 | 1.0 | 2026-12-19 | CI（#66）のために GitHub Actions の部品の版を追加（#66 で書き漏らした行を #70 で足した） |
 | 1.1 | 2026-12-19 | AWS の構成の変更（infrastructure.md 0.7）に合わせ、AWS の行を S3＋CloudFront・ECS Fargate にし、Nginx の行を ECS Fargate・ECR に置きかえた（#70） |
 | 1.2 | 2026-12-20 | デプロイの準備（#72）のために Spring Boot Actuator と、コンテナの土台（`eclipse-temurin:25-jre-noble`）を追加 |
+| 1.3 | 2026-12-20 | Terraform とデプロイのスクリプト（#74）のために、Terraform 1.17.3・aws プロバイダー 6.75.0・random 3.9.1 に版を確定 |
