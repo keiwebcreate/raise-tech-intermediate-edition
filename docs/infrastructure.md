@@ -2,9 +2,9 @@
 
 | 項目 | 内容 |
 |---|---|
-| 版 | 0.9 |
+| 版 | 0.10 |
 | 作成日 | 2026-11-08 |
-| 状態 | **現時点の案**（S3＋CloudFront・ECS Fargate・ALB。リソースの大きさやデプロイの詳細は後で決める。AWS への構築は未実施） |
+| 状態 | **現時点の案**（S3＋CloudFront・ECS Fargate・ALB。Terraform（`terraform/`）とデプロイのスクリプト（`deploy/`）は書いた（#74）。AWS への構築（apply）は未実施） |
 | リージョン | シドニー（ap-southeast-2）。**東京は使わない** |
 
 ---
@@ -133,7 +133,7 @@ flowchart LR
 - フロントエンド用 S3 は OAC（CloudFront からのアクセスを許可する仕組み）を使い、その配信の ARN を条件に読み取りを許可する。API の Cookie は S3 へ転送しない
 - セキュリティヘッダーは CloudFront のレスポンスヘッダーポリシーと Spring Security で設定し、重複や矛盾がないようにする
 - 画像は1枚ずつ API に送る。現行の Spring Boot の上限はファイル 6MB・リクエスト 7MB、画像の業務上の上限は1枚5MB。動画は期限付き URL で S3 へ直接送るので、ALB・Spring Boot は通らない
-- 接続元 IP は、CloudFront が付ける **`CloudFront-Viewer-Address`**（「住所:ポート」）の「:」より前を使う（2026-12-20、ユーザーの決定。`ClientIpResolver`、設定 `app.client-ip.use-cloudfront-viewer-address` を本番だけオン）。API のオリジンリクエストポリシーでこのヘッダーを ALB へ渡す。利用者が付けた `X-Forwarded-For` の先頭は信じない。ヘッダーがない・形が違うときは `getRemoteAddr()`。**【デプロイで確かめる】** 偽の値を付けても、CloudFront に上書きされて本当の接続元が記録されること
+- 接続元 IP は、CloudFront が付ける **`CloudFront-Viewer-Address`**（「住所:ポート」）の「:」より前を使う（2026-12-20、ユーザーの決定。`ClientIpResolver`、設定 `app.client-ip.use-cloudfront-viewer-address` を本番だけオン）。API のオリジンリクエストポリシーでこのヘッダーを ALB へ渡す。利用者が付けた `X-Forwarded-For` の先頭は信じない。ヘッダーがない・形が違うときは `getRemoteAddr()`。このヘッダーを ALB へ渡すことは、AWS の管理ポリシー `Managed-AllViewerAndCloudFrontHeaders-2022-06` が `CloudFront-Viewer-Address` を含むことを `aws cloudfront get-origin-request-policy` で確かめた（2026-12-20）。**【デプロイで確かめる】** 偽の値を付けても、CloudFront に上書きされて本当の接続元が記録されること
 - ALB が見るのは HTTP なので、`request.isSecure()` は false になる。これに左右されないよう、認証の Cookie と `XSRF-TOKEN` の Cookie の Secure は設定（`app.auth.cookie-secure`）で付ける
 - 認証 Cookie の `Secure` は有効にする。Cookie の Domain を ALB のドメインに固定せず、CloudFront の住所で認証・更新・ログアウトが動くことを確認する
 
@@ -183,9 +183,9 @@ flowchart LR
 
 | 項目 | 選択肢 |
 |---|---|
-| Fargate・RDS の大きさ | Fargate は 1 vCPU・2 GiB を候補に検証。RDS のインスタンス・容量は講義と費用を見て決める |
-| ビルド・デプロイの実行場所 | パソコン、または GitHub Actions。フロントエンドとバックエンドをそれぞれ配布する手順を決める |
-| ヘルスチェック | 決定済み（4章）。残りは、ALB の確認の間隔・正常と異常の回数と、ECS の起動猶予の数字（Terraform で書き、デプロイで確かめる） |
+| Fargate・RDS の大きさ | 決定済み（2026-12-20、ユーザー）：Fargate は 1 vCPU・2 GiB（x86_64）、RDS は `db.t4g.micro`・20 GB gp3・Single-AZ。目安は全部で約 0.125 USD／時（約 3 USD／日）。実際の使われ方と費用は、AWS で動かして確かめる |
+| ビルド・デプロイの実行場所 | 決定済み（2026-12-20、ユーザー）：パソコンから PowerShell 7 のスクリプト（`deploy/deploy-backend.ps1`・`deploy-frontend.ps1`）。GitHub Actions は使わない（組織の制限で OIDC が作れず、鍵を GitHub に置くことになるため）。サーバーの版は `terraform/image.auto.tfvars` の digest で決め、置き直しは `terraform apply`（毎回ユーザーが確かめてから） |
+| ヘルスチェック | 決定済み（4章）。数字は Terraform に書いた：ALB は 15 秒おき・時間切れ 5 秒・正常 2 回・異常 3 回、ECS の起動猶予は 120 秒、タスクの入れ替えを待つ時間 30 秒。デプロイで確かめて直す |
 | プロキシ経由の情報 | 接続元 IP の取り方は決定済み（5章）。CloudFront と ALB を経由する実環境で、偽のヘッダーが上書きされることと、Cookie・`X-XSRF-TOKEN` が ALB まで届くことを検証する |
 | 可用性・スケール | 初期は常時1タスク・RDS Single-AZ。複数タスク化の際はログイン失敗回数の共有・定期処理の重複実行を検討する |
 | 動画の配信 | 今は S3 の期限付き URL から直接。見る人が増えて費用や速さが気になったら、S3 も CloudFront から配る |
@@ -233,3 +233,4 @@ flowchart LR
 | 0.7 | 2026-12-19 | ユーザーの決定により、画面を S3＋CloudFront、API を ALB → ECS Fargate（Spring Boot）へ変更し、EC2・Nginx を廃止。ECR・OAC・タスクの権限とネットワーク、キャッシュ・認証情報の転送、デプロイと戻し方、未決事項・関連文書への影響を整理 |
 | 0.8 | 2026-12-19 | 8.1 の関連文書（operations.md・incident-response.md など）を新しい構成に合わせて直したので、8.1 を「直した」に書きかえた（#70） |
 | 0.9 | 2026-12-20 | デプロイの準備（#72）で決めたことを書いた：ヘルスチェックは Actuator の readiness・接続元 IP は `CloudFront-Viewer-Address`・コンテナの土台と実行ユーザー・CPU は x86_64。`XSRF-TOKEN` の Cookie にも Secure を付ける |
+| 0.10 | 2026-12-20 | Terraform とデプロイのスクリプト（#74）を書いたので、Fargate・RDS の大きさ・デプロイの実行場所・ヘルスチェックの数字を決定済みにした。管理ポリシーが `CloudFront-Viewer-Address` を含むことを確かめた |
