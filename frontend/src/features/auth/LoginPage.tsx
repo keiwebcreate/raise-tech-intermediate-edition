@@ -55,7 +55,17 @@ export function LoginPage() {
 
   return (
     <AuthCard onSubmit={handleSubmit}>
-      <Typography component="h1" variant="h4" color="primary" sx={{ textAlign: 'center', fontWeight: 700 }}>
+      {/* 1語の長い英単語で折り返せないので、スマホの幅では文字を小さくする（320px でもはみ出さない。N-01） */}
+      <Typography
+        component="h1"
+        variant="h4"
+        color="primary"
+        sx={(theme) => ({
+          textAlign: 'center',
+          fontWeight: 700,
+          [theme.breakpoints.down('sm')]: { fontSize: '1.5rem' },
+        })}
+      >
         RaiseTechtimeline
       </Typography>
       <Typography color="text.secondary" sx={{ textAlign: 'center', mt: -1 }}>

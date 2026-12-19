@@ -109,7 +109,12 @@ export function SearchPage() {
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={handleKeyDown}
           onCompositionStart={() => setComposing(true)}
-          onCompositionEnd={() => setComposing(false)}
+          // 確定した言葉もここで取り込む。変換の途中に入力のイベントが来ないまま確定する入れ方（音声入力・Firefox の
+          // Playwright など）では、取り込まないと描き直しで欄が空の言葉に戻り、入れた文字が消える
+          onCompositionEnd={(e) => {
+            setComposing(false)
+            if (e.target instanceof HTMLInputElement) setInput(e.target.value)
+          }}
           error={tooLong}
           helperText={tooLong ? SEARCH_TOO_LONG : undefined}
           slotProps={{

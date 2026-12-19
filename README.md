@@ -49,8 +49,8 @@ RaiseTech 中級編の課題（学習目的）として、フロントエンド�
 
 - テスト用の DB は、H2（メモリの DB）ではなく **Testcontainers で本物の PostgreSQL 18** を動かす（本番の RDS と同じ。テストだけ通って本番で壊れることを防ぐ）
 - カバレッジ（テストで通った行の割合）は測るが、目標の数字は決めない（ロジックのある場所に集中する）。2026-11-21 時点：サーバー 行 93%・分かれ道 87%（JaCoCo）、画面の部品・フックは 行 84〜100%（Vitest）
-- E2E（ブラウザを動かす通しのテスト）は作らない。画面全体のつながりは、Chrome DevTools MCP を使って手で確かめている
-- 2026-11-21 時点でサーバー 300 件・画面 191 件
+- 画面全体のつながりは、下の **E2E テスト**（Playwright）で確かめる
+- 2026-12-19 時点でサーバー 300 件・画面 192 件・E2E のシナリオ 30 件
 
 | 場所 | コマンド |
 |---|---|
@@ -78,6 +78,26 @@ RaiseTech 中級編の課題（学習目的）として、フロントエンド�
 
 詳細は [性能テスト](docs/performance-testing.md) を参照。
 
+### E2E テストと画面の速さ（好きなときに流す）
+
+**Playwright** で本物のブラウザを動かし、利用者の一連の動き（新規登録・投稿・コメント・いいね・フォロー・プロフィール・タイムライン・検索）を画面から通しで確かめる。サーバーと画面を起動して流すので、`check` では流れず、必要なとき（画面やサーバーの作りを変えたとき、デプロイの前など）に手で流す。
+
+- シナリオ30件に加え、**アクセシビリティ**（axe-core で WCAG 2.1 AA）と**横幅 320px** でのはみ出しも確かめる
+- 要件のブラウザ6つ（Chrome・Edge・Firefox・Safari の中身〈WebKit〉・iPhone と Android のまね）で流せる
+- **画面の速さ**（Chrome）：FCP・LCP・CLS・DOMContentLoaded（ページの読み込み）と、押してから画面に出るまで（いいね < 0.3秒など）
+- データは開発用とは別の DB（`sns_app_e2e`）に入れ、終わったら消す
+- 2026-12-19 の手元での結果：6つのブラウザで 252 件すべて通過・アクセシビリティの違反なし・画面の速さはすべて目安の中。途中で、ログイン画面が 320px ではみ出す不具合と、Firefox で検索の言葉が消える不具合が見つかり、直した
+
+| コマンド（`e2e/`） | すること |
+|---|---|
+| `npm run db:create` | E2E の DB を作る（最初の1回。先に `docker compose up -d`） |
+| `npm test` | Chrome でシナリオ（サーバーと画面は自動で起動する） |
+| `npm run test:all` | 6つのブラウザで、シナリオ・アクセシビリティ・320px |
+| `npm run test:perf`・`test:a11y` | 画面の速さ・アクセシビリティ |
+| `npm run report` | HTML の報告を開く |
+
+詳細は [E2E テスト](docs/e2e-testing.md) を参照。
+
 ## ログ・監視・運用
 
 本番（AWS）で起きたことを後から調べられ、障害に気づいて直せるように、ログ・監視・運用・障害対応の決まりを文書にしている。運用と障害対応はデプロイの前のたたき台で、デプロイのときに確かめて直す。
@@ -98,6 +118,7 @@ RaiseTech 中級編の課題（学習目的）として、フロントエンド�
 Intermediate_edition/
 ├── frontend/          # フロントエンド（React + Vite）
 ├── backend/           # バックエンド（Spring Boot）。src/gatling/ は性能テスト（Gatling）
+├── e2e/               # E2E テストと画面の速さ（Playwright）
 ├── compose.yaml       # 開発用の PostgreSQL 18 と S3Mock（S3 の代わり）（Docker）
 ├── terraform/         # インフラ構成（AWS / Terraform）※これから作る
 ├── mockup/            # 動くモックアップ（HTML・CSS・JavaScript）。index.html をブラウザで開く
@@ -117,6 +138,7 @@ Intermediate_edition/
 │   ├── tech-stack.md            # 技術スタック
 │   ├── testing.md               # テスト方針
 │   ├── performance-testing.md   # 性能テスト
+│   ├── e2e-testing.md           # E2E テストと画面の速さ
 │   ├── logging.md               # ログ設計書
 │   ├── operations.md            # 運用設計書
 │   ├── incident-response.md     # 障害対応書
@@ -146,3 +168,4 @@ Intermediate_edition/
 | 16 | [docs/operations.md](docs/operations.md) | 運用設計書（監視と知らせ、費用と片付け、バックアップと戻し方、定期の作業、デプロイと戻し方、秘密の値の入れ替え） |
 | 17 | [docs/incident-response.md](docs/incident-response.md) | 障害対応書（障害のときの流れ、よくある障害ごとの調べ方と直し方、記録の残し方） |
 | 18 | [docs/performance-testing.md](docs/performance-testing.md) | 性能テスト（Gatling。p95 の見方、シナリオと合格の目安、データの作り方、流し方、結果と実行計画） |
+| 19 | [docs/e2e-testing.md](docs/e2e-testing.md) | E2E テストと画面の速さ（Playwright。シナリオ、アクセシビリティ、6つのブラウザ、FCP・LCP・CLS の見方、流し方、結果と見つかった不具合） |

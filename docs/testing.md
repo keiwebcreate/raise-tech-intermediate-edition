@@ -2,12 +2,12 @@
 
 | 項目 | 内容 |
 |---|---|
-| 版 | 0.5（2026-12-19） |
-| 関係する要件 | N-43（自動テスト）・N-11・N-12（性能。⑤）・[tech-stack.md](tech-stack.md) |
+| 版 | 0.6（2026-12-19） |
+| 関係する要件 | N-43（自動テスト）・N-11・N-12（性能。⑤・⑦）・N-01・N-02（画面の幅・ブラウザ。⑥）・[tech-stack.md](tech-stack.md) |
 
 ## 1. テストの種類と分担
 
-講義の「テスト」の回の4段に合わせる。E2E は講義でも「今回はやらなくてよい」なので作らない。
+講義の「テスト」の回の4段（①〜④）に、性能テスト（⑤）と E2E テスト（⑥・⑦）の回で作ったものを足した。E2E は「テスト」の回では「今回はやらなくてよい」だったが、そのあとの「E2E テスト」の回で作った（#64）。
 
 | 段 | 何を確かめるか | 道具 | 場所 | 状態 |
 |---|---|---|---|---|
@@ -16,11 +16,13 @@
 | ③ 結合テスト（サーバー） | API を呼んで、Controller → Service → Mapper → DB まで通す。認証・CSRF・エラーの形・N+1 にしないこと | `@SpringBootTest`・`@AutoConfigureMockMvc`・Testcontainers | `backend/src/test/.../*ApiTest.java` | できた（各機能の PR） |
 | ④ 画面の単体テスト | 画面のロジック（文字数・日時・状態の変わり方）、フック・部品（押したら表示がどう変わるか・入力の確かめ・エラーの文言・画面の移り先） | Vitest・React Testing Library・jsdom | `frontend/src/**/*.test.ts(x)` | できた（関数は各機能の PR、フック・部品は #53） |
 | ⑤ 性能テスト（**好きなときに流す**） | 速さ。投稿1万件・10人が同時に使っても、タイムラインの最初の20件が1秒以内か（N-11・N-12）。人数を増やしたときの限界 | Gatling | `backend/src/gatling/` | できた（#61）。[performance-testing.md](performance-testing.md) |
+| ⑥ E2E テスト（**好きなときに流す**） | 本物のブラウザで画面を操作し、画面 → サーバー → DB → 表示までのつながり（利用者の一連の動き＝シナリオ）。アクセシビリティ（WCAG 2.1 AA）・横幅 320px。N-02 の6つのブラウザ | Playwright・axe-core | `e2e/scenarios/`・`e2e/quality/` | できた（#64）。[e2e-testing.md](e2e-testing.md) |
+| ⑦ 画面の速さ（**好きなときに流す**） | ブラウザで描き終えるまで（FCP・LCP・CLS・DOMContentLoaded）と、操作してから画面に出るまで | Playwright（Performance API） | `e2e/performance/` | できた（#64）。[e2e-testing.md](e2e-testing.md) |
 
 - 単体テストは速く、結合テストでは起こしにくい道（同時に押された・S3 が失敗した・使用済みのトークンが使われた など）を「にせもの」で起こして確かめる
 - 結合テストは本物に近い。単体テストで「にせもの」にした部分（SQL・Spring Security・JSON の形）が正しくつながっているかを確かめる
 - 同じことを両方で確かめてもよい。ただし、単体テストは**判断**、結合テストは**つながり**を中心にする
-- ①〜④ は `.\gradlew.bat check`・`npm test` で毎回流す。⑤ 性能テストは数分かかり、サーバーと DB を起動してデータを入れてから流すので、`check` には入れず、別のコマンドで好きなときに流す（講義の方針）
+- ①〜④ は `.\gradlew.bat check`・`npm test` で毎回流す。⑤〜⑦ は数十秒〜数分かかり、サーバーと DB を起動してデータを入れてから流すので、`check` には入れず、別のコマンドで好きなときに流す（講義の方針）
 
 ## 2. テスト用の DB
 
@@ -54,7 +56,7 @@
 | フック | `usePagedUsers`（20件ずつ・続き・重なり・失敗）・`useNewPostCount`（60秒ごと・タブが隠れている間・タブの切り替え）・`useMediaDraft`（画像・動画の選び方と送信） |
 | 部品 | `FollowButton`（＋ `FollowProvider`）・`LikeButton`・`ConfirmDialog`・`RequireAuth`／`GuestOnly`・`LoginPage`・`SignupPage`・`CommentComposer`・`PostComposer`・`PostCard`・`SearchPage` |
 
-- 画面全体（タイムライン・投稿の詳細・プロフィール・メニュー）はテストしていない。中の部品とフックをテストし、つながりは手での確認（Chrome DevTools MCP）で見ている。E2E は作らない（1章）
+- 画面全体（タイムライン・投稿の詳細・プロフィール・メニュー）は、ここ（Vitest）ではテストしていない。中の部品とフックをここでテストし、画面全体のつながりは ⑥ E2E テスト（[e2e-testing.md](e2e-testing.md)）で確かめる
 
 ### 2.3 ログのテスト（#55）
 
@@ -92,6 +94,8 @@
 | `LoggingApiTest`（#55、品質チェックのとき） | API 以外の住所にログイン中の Cookie で来ると、利用者の ID がログの付箋（MDC）に残った（次に同じスレッドで動く別の人のログに付くおそれ） | コード（先にテストで赤を確かめてから直した） |
 | `RequestLoggingFilterTest`（#55、品質チェックのとき） | 例外がフィルターの外まで抜けると、アクセスログの番号が 500 ではなく 200 と出た（500 の返事は Tomcat があとで作るため） | コード（先にテストで赤を確かめてから直した） |
 | `RouteGuards`（#53） | テスト用のルーターがどの URL でも同じ画面を描いたため、「ログイン画面へ移す」が終わらずメモリが尽きた | テスト（本物と同じく `/login` を別の画面に） |
+| `responsive.spec.ts`（#64。E2E） | ログイン画面が横幅 320px で 370px に広がり、横にはみ出していた（N-01） | コード（スマホの幅では見出しの文字を小さく。[e2e-testing.md](e2e-testing.md) 8.1） |
+| `search.spec.ts`（#64。E2E の Firefox） | 変換の途中に入力のイベントが来ないまま確定すると、検索欄の言葉が消えた | コード（変換が終わったときに欄の言葉を取り込む。部品のテストも足し、直す前に赤を確かめた。[e2e-testing.md](e2e-testing.md) 8.2） |
 
 ## 4. カバレッジ
 
@@ -111,6 +115,8 @@
 | 画面（カバレッジ） | `npm run test:coverage`（`frontend`） | Vitest とカバレッジの報告 |
 | 画面（一部だけ） | `npx vitest run src/features/search` | そのフォルダ（ファイル）のテストだけ |
 | 性能テスト | `.\gradlew.bat perfTest`・`perfTestStress`（`backend`） | Gatling。先にサーバーを perf で起動し、`seedPerfData` でデータを入れる（[performance-testing.md](performance-testing.md) 5章） |
+| E2E テスト | `npm test`（Chrome）・`npm run test:all`（6つのブラウザ）（`e2e`） | Playwright。先に DB だけ起動する（`docker compose up -d`）。サーバーと画面は自動で起動する（[e2e-testing.md](e2e-testing.md) 6章） |
+| 画面の速さ | `npm run test:perf`（`e2e`） | Playwright（Chrome）。FCP・LCP・CLS・DOMContentLoaded と操作の速さ |
 
 ## 6. 改訂履歴
 
@@ -121,3 +127,4 @@
 | 0.3 | 2026-11-21 | 画面のフック・部品のテスト（#53）を追加。作り（2.2）・見つかったこと（3.1）・画面のカバレッジ（4章）・コマンド（5章） |
 | 0.4 | 2026-11-21 | ログのテスト（#55）を追加（2.3） |
 | 0.5 | 2026-12-19 | 性能テスト（#61。Gatling）を ⑤ として追加（1章の表・5章のコマンド）。中身は performance-testing.md |
+| 0.6 | 2026-12-19 | E2E テスト（#64。Playwright）を ⑥・⑦ として追加（1章の表・2.2・3.1・5章のコマンド）。「E2E は作らない」を改めた。中身は e2e-testing.md |
