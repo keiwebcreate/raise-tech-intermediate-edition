@@ -40,7 +40,7 @@ public class MediaStorage {
 				RequestBody.fromBytes(data));
 	}
 
-	/** S3 の中でコピーする（データは EC2 を通らない） */
+	/** S3 の中でコピーする（データはアプリのコンテナを通らない） */
 	public void copy(String fromKey, String toKey) {
 		s3.copyObject(b -> b.sourceBucket(properties.bucket()).sourceKey(fromKey)
 				.destinationBucket(properties.bucket()).destinationKey(toKey));
@@ -75,7 +75,7 @@ public class MediaStorage {
 		}
 	}
 
-	/** パソコン（EC2）の一時ファイルに取り出す。file はまだないこと */
+	/** アプリのコンテナの一時ファイルに取り出す。file はまだないこと */
 	public void download(String key, Path file) {
 		s3.getObject(b -> b.bucket(properties.bucket()).key(key), ResponseTransformer.toFile(file));
 	}

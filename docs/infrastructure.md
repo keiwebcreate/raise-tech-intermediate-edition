@@ -2,7 +2,7 @@
 
 | 項目 | 内容 |
 |---|---|
-| 版 | 0.8 |
+| 版 | 0.9 |
 | 作成日 | 2026-11-08 |
 | 状態 | **現時点の案**（S3＋CloudFront・ECS Fargate・ALB。リソースの大きさやデプロイの詳細は後で決める。AWS への構築は未実施） |
 | リージョン | シドニー（ap-southeast-2）。**東京は使わない** |
@@ -105,14 +105,14 @@ flowchart LR
 
 | 項目 | 内容 |
 |---|---|
-| コンテナ | Spring Boot の1コンテナ。Java 25 の Linux イメージを使い、root 以外のユーザーで jar を実行する。Nginx・Node.js は実行用コンテナに入れない |
+| コンテナ | Spring Boot の1コンテナ。`backend/Dockerfile`（土台は `eclipse-temurin:25-jre-noble`＝Ubuntu 24.04・glibc。Alpine〈musl〉は WebP の部品が動かないので使わない）。root 以外のユーザー（UID 10001）で jar を実行する。jar はパソコンで作ってからイメージに入れる。CPU は x86_64（ユーザーの決定）。Nginx・Node.js は実行用コンテナに入れない |
 | ポート | 現在の `backend/src/main/resources/application.yml` に合わせて **8081** |
 | タスク数 | 常時1タスク。ECS サービスが異常なタスクを置き換える。更新時には一時的に新旧のタスクが重なる |
 | リソース | 1 vCPU・2 GiB を検証開始時の候補とする。画像処理を含む CPU・メモリ使用量を見て決める |
 | ネットワーク | `awsvpc`。パブリックサブネットに配置し、`assign_public_ip` を有効にする。インターネットゲートウェイへの経路を用意し、ECR・Parameter Store・CloudWatch などへ外向き通信できるようにする。受信は ALB からだけ許可 |
 | 設定 | `DB_URL`・`DB_USERNAME`・`S3_BUCKET` などはタスク定義の環境変数。`SNS_DB_PASSWORD`・`SNS_JWT_SECRET` は Parameter Store を参照する `secrets` で注入する。DB 接続先は RDS の 5432 番 |
 | ログ | 既存の構造化 JSON ログを標準出力に出し、`awslogs` で CloudWatch Logs へ送る。EC2 用のログエージェントは使わない |
-| ヘルスチェック | Spring Boot に readiness 用のヘルスチェックを追加し、ALB が 8081 番で確認する。正常なアプリで 200 を返すこと、内部情報を返さないことを確認する。Nginx の応答だけで正常と判断する仕組みは不要 |
+| ヘルスチェック | **Spring Boot Actuator の readiness**（`/actuator/health/readiness`。DB につながるかも見る）を ALB が 8081 番で確認する（2026-12-20、ユーザーの決定。#72）。ログインなしで 200・`{"status":"UP"}` だけを返し、DB の名前などの中身は出さない。`health` 以外の Actuator は公開しない。`/api` の外なので、CloudFront からは届かない。手元の Docker で、200 と中身を出さないことを確かめた |
 | 更新 | 新しいイメージのタスク定義を登録し、ECS サービスを更新する。デプロイサーキットブレーカーと自動ロールバックを有効にし、起動猶予を設定する |
 
 - WebP のネイティブライブラリ（libwebp）がコンテナの OS・CPU アーキテクチャで動くことと、Java 25 の `--enable-native-access=ALL-UNNAMED` を実行時に渡すことを確認する
@@ -133,7 +133,8 @@ flowchart LR
 - フロントエンド用 S3 は OAC（CloudFront からのアクセスを許可する仕組み）を使い、その配信の ARN を条件に読み取りを許可する。API の Cookie は S3 へ転送しない
 - セキュリティヘッダーは CloudFront のレスポンスヘッダーポリシーと Spring Security で設定し、重複や矛盾がないようにする
 - 画像は1枚ずつ API に送る。現行の Spring Boot の上限はファイル 6MB・リクエスト 7MB、画像の業務上の上限は1枚5MB。動画は期限付き URL で S3 へ直接送るので、ALB・Spring Boot は通らない
-- 接続元の情報は CloudFront → ALB の経路を前提に扱い、利用者が付けた `X-Forwarded-For` の先頭をそのまま信じない。ログイン失敗の回数制限に使う接続元 IP と、HTTPS の転送情報の扱いはデプロイ時に検証する。ALB が見た HTTP を利用者側の通信方式と取り違えない
+- 接続元 IP は、CloudFront が付ける **`CloudFront-Viewer-Address`**（「住所:ポート」）の「:」より前を使う（2026-12-20、ユーザーの決定。`ClientIpResolver`、設定 `app.client-ip.use-cloudfront-viewer-address` を本番だけオン）。API のオリジンリクエストポリシーでこのヘッダーを ALB へ渡す。利用者が付けた `X-Forwarded-For` の先頭は信じない。ヘッダーがない・形が違うときは `getRemoteAddr()`。**【デプロイで確かめる】** 偽の値を付けても、CloudFront に上書きされて本当の接続元が記録されること
+- ALB が見るのは HTTP なので、`request.isSecure()` は false になる。これに左右されないよう、認証の Cookie と `XSRF-TOKEN` の Cookie の Secure は設定（`app.auth.cookie-secure`）で付ける
 - 認証 Cookie の `Secure` は有効にする。Cookie の Domain を ALB のドメインに固定せず、CloudFront の住所で認証・更新・ログアウトが動くことを確認する
 
 ## 6. セキュリティ（ポート・アクセス制限）
@@ -184,8 +185,8 @@ flowchart LR
 |---|---|
 | Fargate・RDS の大きさ | Fargate は 1 vCPU・2 GiB を候補に検証。RDS のインスタンス・容量は講義と費用を見て決める |
 | ビルド・デプロイの実行場所 | パソコン、または GitHub Actions。フロントエンドとバックエンドをそれぞれ配布する手順を決める |
-| ヘルスチェック | Actuator などの採用、readiness の確認項目、パス、アクセス制限、起動猶予を決める。現行コードへの追加が必要 |
-| プロキシ経由の情報 | 接続元 IP・HTTPS の転送情報を、CloudFront と ALB を経由する実環境で検証する |
+| ヘルスチェック | 決定済み（4章）。残りは、ALB の確認の間隔・正常と異常の回数と、ECS の起動猶予の数字（Terraform で書き、デプロイで確かめる） |
+| プロキシ経由の情報 | 接続元 IP の取り方は決定済み（5章）。CloudFront と ALB を経由する実環境で、偽のヘッダーが上書きされることと、Cookie・`X-XSRF-TOKEN` が ALB まで届くことを検証する |
 | 可用性・スケール | 初期は常時1タスク・RDS Single-AZ。複数タスク化の際はログイン失敗回数の共有・定期処理の重複実行を検討する |
 | 動画の配信 | 今は S3 の期限付き URL から直接。見る人が増えて費用や速さが気になったら、S3 も CloudFront から配る |
 
@@ -231,3 +232,4 @@ flowchart LR
 | 0.6 | 2026-11-21 | 運用設計書（#57）に合わせて、CloudWatch のアラームと SNS（メールの知らせ）を足した（ユーザーの決定）。運用は [operations.md](operations.md)、障害の手順は [incident-response.md](incident-response.md) |
 | 0.7 | 2026-12-19 | ユーザーの決定により、画面を S3＋CloudFront、API を ALB → ECS Fargate（Spring Boot）へ変更し、EC2・Nginx を廃止。ECR・OAC・タスクの権限とネットワーク、キャッシュ・認証情報の転送、デプロイと戻し方、未決事項・関連文書への影響を整理 |
 | 0.8 | 2026-12-19 | 8.1 の関連文書（operations.md・incident-response.md など）を新しい構成に合わせて直したので、8.1 を「直した」に書きかえた（#70） |
+| 0.9 | 2026-12-20 | デプロイの準備（#72）で決めたことを書いた：ヘルスチェックは Actuator の readiness・接続元 IP は `CloudFront-Viewer-Address`・コンテナの土台と実行ユーザー・CPU は x86_64。`XSRF-TOKEN` の Cookie にも Secure を付ける |
