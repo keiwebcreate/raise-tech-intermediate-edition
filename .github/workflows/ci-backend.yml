@@ -1,0 +1,62 @@
+# サーバー（backend/）の CI：./gradlew check（Checkstyle・SpotBugs・JUnit・JaCoCo）（docs/testing.md 6章）
+# テストの DB は Testcontainers の PostgreSQL 18 と S3Mock（ランナーの Docker で動く）。
+# 性能テスト（Gatling。backend/src/gatling/）は CI の対象外：check では流れず、そこだけ変わったときも動かない
+name: CI サーバー
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+
+      # some-with-excludes：どれかに当てはまり、! の形には当てはまらないファイルがあれば true
+      - name: 変わったファイルを見る
+        id: filter
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d
+        with:
+          predicate-quantifier: some-with-excludes
+          filters: |
+            backend:
+              - 'backend/**'
+              - '!backend/src/gatling/**'
+              - '.github/workflows/ci-backend.yml'
+
+      - name: Java を用意する
+        if: steps.filter.outputs.backend == 'true'
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+          # Gradle の部品（~/.gradle/caches・~/.gradle/wrapper）を次の実行に残す
+          cache: gradle
+
+      - name: チェックとテスト（./gradlew check）
+        if: steps.filter.outputs.backend == 'true'
+        run: ./gradlew check
+
+      # 失敗したときだけ、テスト・Checkstyle・SpotBugs の報告を残す（Actions の画面からダウンロードできる。7日で消える）
+      - name: 報告を残す
+        if: failure() && steps.filter.outputs.backend == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: backend-reports
+          path: backend/build/reports/
+          retention-days: 7

@@ -2,7 +2,7 @@
 
 | 項目 | 内容 |
 |---|---|
-| 版 | 0.9 |
+| 版 | 1.0 |
 | 作成日 | 2026-11-08 |
 | 状態 | たたき台（ユーザーの確認待ち） |
 
@@ -75,7 +75,7 @@
 | Terraform | **1.17**（2026-11-08 に最新を確認。1.17.1）。AWS の部品をコードで書いて作る道具（講義と同じ）。AWS 用のプロバイダーは 6 系（6.72.0）。ファイルは `terraform/` |
 | Nginx | EC2 の中で、画面のファイルを配り、`/api` を Spring Boot へ転送する |
 | Docker | 開発中の PostgreSQL と、テスト |
-| Git・GitHub | ソース管理。GitHub Actions で自動テスト |
+| Git・GitHub | ソース管理。PR と main への push で、**GitHub Actions** が自動でテストを流す（CI。#66。`.github/workflows/` の3つ。[testing.md](testing.md) 6章） |
 
 ---
 
@@ -105,7 +105,7 @@
 | Gatling | Gradle Plugin Portal（`io.gatling.gradle`）・Maven Central（`gatling-charts-highcharts`）の maven-metadata.xml（2026-12-19。3.17.0） |
 | Playwright・axe-core | `npm view @playwright/test`・`npm view @axe-core/playwright`（2026-12-19。1.66.1・4.14.1） |
 
-実際に使っている版の正は、`backend/build.gradle` と `frontend/package.json`・`e2e/package.json` と各 `package-lock.json`。この表は人が読むための一覧なので、版を上げたらここも直す。
+実際に使っている版の正は、`backend/build.gradle` と `frontend/package.json`・`e2e/package.json` と各 `package-lock.json`、`.github/workflows/*.yml`。この表は人が読むための一覧なので、版を上げたらここも直す。
 
 ## 5. 改訂履歴
 

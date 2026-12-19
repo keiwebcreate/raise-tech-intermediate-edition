@@ -2,7 +2,7 @@
 
 | 項目 | 内容 |
 |---|---|
-| 版 | 0.1（2026-12-19） |
+| 版 | 0.2（2026-12-19） |
 | 関係する要件 | N-01（横幅 320px）・N-02（ブラウザ）・N-12（タイムラインの最初の20件）・N-13（20件ずつ）・N-43（自動テスト）。[requirements.md](requirements.md) |
 | 関係する文書 | [testing.md](testing.md)（ほかのテスト）・[performance-testing.md](performance-testing.md)（API の速さ）・[screen-design.md](screen-design.md)（画面の文言） |
 
@@ -111,6 +111,7 @@ npm run db:create             # DB sns_app_e2e を作る
 | コマンド | 中身 |
 |---|---|
 | `npm test` | Chrome でシナリオ（30件。サーバーと画面の起動を含めて約45秒） |
+| `npm run test:ci` | CI で流すもの：Chrome でシナリオ・アクセシビリティ・320px（42件。6.4） |
 | `npm run test:all` | N-02 の6つのブラウザで、シナリオ・アクセシビリティ・320px（252件。約6分） |
 | `npm run test:perf` | 画面の速さ（Chrome。11件。約25秒） |
 | `npm run test:a11y` | アクセシビリティだけ（Chrome。6件。約25秒） |
@@ -142,7 +143,17 @@ npm run db:create             # DB sns_app_e2e を作る
 | `mobile-chrome` | Pixel 7 のまね（Chrome・412px） |
 | `performance` | 画面の速さ（Chrome） |
 
-### 6.4 アプリ側の設定（E2E のためだけ）
+### 6.4 CI（GitHub Actions。#66）
+
+- PR と main への push で、`.github/workflows/ci-e2e.yml` が **`npm run test:ci`**（Chrome でシナリオと `quality/`〈アクセシビリティ・320px〉）を流す。全体の仕組みは [testing.md](testing.md) 6章
+- DB と S3Mock は、講義と同じくサービスコンテナ（`postgres:18`・`adobe/s3mock:5.2.3`。ポートは手元と同じ 5433・9090）。compose は使わない
+- そのため `fixtures/db.ts` は、CI（環境変数 `CI`）のときだけ `docker compose exec` ではなく、ランナーの `psql` で 5433 につなぐ（講義と同じ）。パスワードは CI 専用の値を `PGPASSWORD` で渡す
+- サーバーと画面の起動は、手元と同じく Playwright（webServer）がする。先に `./gradlew classes` でコンパイルし、起動の待ち時間（180秒）に間に合わせる
+- CI のときだけ、やり直し2回・`test.only` の禁止・報告に `github`（失敗した行が PR の画面に出る）
+- 報告（`playwright-report`・`test-results`）は、失敗したときも Actions の画面に残る（7日）
+- **CI で流さないもの**：6つのブラウザ（`test:all`）と画面の速さ（`test:perf`。ランナーの速さが毎回違うため）。講義と同じ
+
+### 6.5 アプリ側の設定（E2E のためだけ）
 
 - `backend/src/main/resources/application-e2e.yml`：DB `sns_app_e2e`・S3Mock・ログの環境の名前 `e2e`・`cookie-secure: false`（WebKit は http://localhost に Secure の Cookie を送らないことがあるため。性能テストと同じ）
 - `frontend/vite.config.ts`：`--mode e2e` のときだけ、CSP（読み込んでよい先の決まり）に S3Mock（`http://localhost:9090`）を足し、出力先を `dist-e2e` にする。**ふつうの `npm run build` の CSP は変わらない**（確かめた）
@@ -208,7 +219,7 @@ npm run db:create             # DB sns_app_e2e を作る
 
 ## 9. 範囲外・これから
 
-- **CI（GitHub Actions）ではまだ流さない**。CI を入れるとき（講義のあと）に、`npm test`（Chrome）を入れるか決める。設定は CI のときだけやり直し2回（講義と同じ）にしてある
+- CI（GitHub Actions）では Chrome だけ流す（#66。6.4）。6つのブラウザと画面の速さは手元で流す
 - **AWS では流さない**（1章）
 - 動画付きの投稿、コメントへの返信・コメントのいいね、新しい投稿のお知らせ（60秒ごと）は、部品のテストと手での確認に任せた（講義の一覧にないため）
 - 画面の速さは Chrome だけ（LCP・CLS が Chrome 系にしかないため）
@@ -228,6 +239,7 @@ npm run db:create             # DB sns_app_e2e を作る
 | CI のときだけ `workers: 1` | いつも `workers: 1` | ブラウザどうしで同じ利用者のフォロー・いいねがぶつからないように |
 | ブラウザは Chrome が主、ほかは任意 | N-02 の6つ（`npm run test:all`）。ふだんは Chrome（`npm test`） | ユーザーの決定 |
 | （なし） | `responsive.spec.ts`（320px）・N-12 の測り方 | 要件 N-01・N-12 を自動で確かめるため |
+| CI ではサーバー・画面を裏で起動し、起動を待ってから流す（`npm run dev`） | CI でも Playwright が起動する（本番用に作った画面）。S3Mock もサービスコンテナで動かす | 手元と同じ流し方にするため。画像付きの投稿・アイコンのテストで S3Mock が要るため |
 
 ## 11. この文書で新しく決めたこと（2026-12-19）
 
@@ -241,3 +253,4 @@ npm run db:create             # DB sns_app_e2e を作る
 | 版 | 日付 | 内容 |
 |---|---|---|
 | 0.1 | 2026-12-19 | 作成（#64）。Playwright 1.66.1 でシナリオ30件・アクセシビリティ・320px・画面の速さを作り、6つのブラウザで流した結果と、見つかった不具合（8.1・8.2）を記録 |
+| 0.2 | 2026-12-19 | CI（#66）で流す範囲と流し方を追加（6.2 の `test:ci`・6.4。アプリ側の設定は 6.5 へ）。9章・10章を直した |

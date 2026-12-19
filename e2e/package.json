@@ -9,6 +9,7 @@
   "scripts": {
     "test": "playwright test scenarios --project=chromium",
     "test:all": "playwright test scenarios quality --project=chromium --project=msedge --project=firefox --project=webkit --project=mobile-safari --project=mobile-chrome",
+    "test:ci": "playwright test scenarios quality --project=chromium",
     "test:perf": "playwright test --project=performance",
     "test:a11y": "playwright test quality/a11y --project=chromium",
     "test:headed": "playwright test scenarios --project=chromium --headed",
