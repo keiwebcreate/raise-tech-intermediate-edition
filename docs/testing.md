@@ -126,7 +126,7 @@
 |---|---|---|---|
 | `ci-frontend.yml`（`frontend`） | `frontend/**` | `npm ci` → `lint`（oxlint）→ `format:check` → `build`（型チェック・ビルド）→ `npm test`（Vitest） | Node は 22 ではなく **24**。lint は ESLint ではなく oxlint。`format:check` を足した |
 | `ci-backend.yml`（`backend`） | `backend/**`（性能テストの `backend/src/gatling/**` は外す） | `./gradlew check`（Checkstyle・SpotBugs・JUnit・JaCoCo）。失敗したときは報告を残す | 講義は Checkstyle と `test`（H2）。このアプリは手元の決まりと同じ `check` で、DB は Testcontainers の PostgreSQL 18（ランナーの Docker で動く） |
-| `ci-e2e.yml`（`e2e`） | `frontend/**`・`backend/**`・`e2e/**`（性能テストの `backend/src/gatling/**`・`e2e/performance/**` は外す） | サービスコンテナ（PostgreSQL 18・S3Mock）→ `db:create` → `npm run test:ci`（Chrome でシナリオ・アクセシビリティ・320px）。報告は失敗したときも残す | サーバーと画面の起動・待ちは Playwright がする（[e2e-testing.md](e2e-testing.md) 6章）。S3Mock を足した。ポートは 8081・5174 |
+| `ci-e2e.yml`（`e2e`） | `frontend/**`・`backend/**`・`e2e/**`（性能テストの `backend/src/gatling/**`・`e2e/performance/**` は外す） | e2e の `typecheck`・`format:check` → サービスコンテナ（PostgreSQL 18・S3Mock）→ `db:create` → `npm run test:ci`（Chrome でシナリオ・アクセシビリティ・320px）。報告は失敗したときも残す | サーバーと画面の起動・待ちは Playwright がする（[e2e-testing.md](e2e-testing.md) 6章）。S3Mock を足した。ポートは 8081・5174 |
 
 - **流すきっかけ**：main への PR と、main への push（マージ）。同じ PR に新しい push が来たら、古い実行は止める（main の実行は止めない）
 - **関係がないときは飛ばす**（2026-12-19、ユーザーの決定）

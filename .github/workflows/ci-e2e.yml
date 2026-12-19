@@ -104,6 +104,17 @@ jobs:
         working-directory: e2e
         run: npm ci
 
+      # Playwright は型を確かめずに動くので、E2E のコードの型と整形はここで確かめる（手元の PR の前の決まりと同じ）
+      - name: E2E のコードの型チェック
+        if: steps.filter.outputs.e2e == 'true'
+        working-directory: e2e
+        run: npm run typecheck
+
+      - name: E2E のコードの整形のチェック（Prettier）
+        if: steps.filter.outputs.e2e == 'true'
+        working-directory: e2e
+        run: npm run format:check
+
       - name: Chrome を入れる
         if: steps.filter.outputs.e2e == 'true'
         working-directory: e2e

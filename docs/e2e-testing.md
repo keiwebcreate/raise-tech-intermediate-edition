@@ -149,6 +149,7 @@ npm run db:create             # DB sns_app_e2e を作る
 - DB と S3Mock は、講義と同じくサービスコンテナ（`postgres:18`・`adobe/s3mock:5.2.3`。ポートは手元と同じ 5433・9090）。compose は使わない
 - そのため `fixtures/db.ts` は、CI（環境変数 `CI`）のときだけ `docker compose exec` ではなく、ランナーの `psql` で 5433 につなぐ（講義と同じ）。パスワードは CI 専用の値を `PGPASSWORD` で渡す
 - サーバーと画面の起動は、手元と同じく Playwright（webServer）がする。先に `./gradlew classes` でコンパイルし、起動の待ち時間（180秒）に間に合わせる
+- テストの前に、E2E のコードの `typecheck`・`format:check` も流す（Playwright は型を確かめずに動くため。品質チェックで出た）
 - CI のときだけ、やり直し2回・`test.only` の禁止・報告に `github`（失敗した行が PR の画面に出る）
 - 報告（`playwright-report`・`test-results`）は、失敗したときも Actions の画面に残る（7日）
 - **CI で流さないもの**：6つのブラウザ（`test:all`）と画面の速さ（`test:perf`。ランナーの速さが毎回違うため）。講義と同じ
