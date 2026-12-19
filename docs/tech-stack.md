@@ -2,7 +2,7 @@
 
 | 項目 | 内容 |
 |---|---|
-| 版 | 1.0 |
+| 版 | 1.1 |
 | 作成日 | 2026-11-08 |
 | 状態 | たたき台（ユーザーの確認待ち） |
 
@@ -71,11 +71,12 @@
 
 | もの | 説明 |
 |---|---|
-| AWS | シドニーリージョン（ap-southeast-2）。CloudFront（HTTPS）・ALB・EC2・RDS・S3（[infrastructure.md](infrastructure.md)） |
+| AWS | シドニーリージョン（ap-southeast-2）。画面は S3＋CloudFront、API は CloudFront → ALB → **ECS Fargate**（Spring Boot のコンテナ）→ RDS。画像・動画は S3（[infrastructure.md](infrastructure.md)）。EC2・Nginx は使わない（2026-12-19、ユーザーの決定） |
 | Terraform | **1.17**（2026-11-08 に最新を確認。1.17.1）。AWS の部品をコードで書いて作る道具（講義と同じ）。AWS 用のプロバイダーは 6 系（6.72.0）。ファイルは `terraform/` |
-| Nginx | EC2 の中で、画面のファイルを配り、`/api` を Spring Boot へ転送する |
-| Docker | 開発中の PostgreSQL と、テスト |
+| ECS Fargate・ECR | 本番の Spring Boot を、コンテナ（Java 25 の Linux のイメージ）にして動かす。イメージは ECR に置く。イメージの土台の版はデプロイのときに決める（infrastructure.md 4章） |
+| Docker | 開発中の PostgreSQL・S3Mock と、テスト（Testcontainers）。本番のイメージ作り |
 | Git・GitHub | ソース管理。PR と main への push で、**GitHub Actions** が自動でテストを流す（CI。#66。`.github/workflows/` の3つ。[testing.md](testing.md) 6章） |
+| GitHub Actions の部品 | `actions/checkout` v7・`actions/setup-node` v7・`actions/setup-java` v6・`actions/upload-artifact` v7（GitHub 公式。大きい版の番号で指定）、`dorny/paths-filter` v4.0.3（変わったファイルを見る。公式でないので版の印〈コミット〉で固定） |
 
 ---
 
@@ -104,6 +105,7 @@
 | 画面のライブラリ | `npm view`（2026-11-08。環境構築のときに入れた版） |
 | Gatling | Gradle Plugin Portal（`io.gatling.gradle`）・Maven Central（`gatling-charts-highcharts`）の maven-metadata.xml（2026-12-19。3.17.0） |
 | Playwright・axe-core | `npm view @playwright/test`・`npm view @axe-core/playwright`（2026-12-19。1.66.1・4.14.1） |
+| GitHub Actions の部品 | 各部品の GitHub の最新のリリース（`gh api repos/<部品>/releases/latest`。2026-12-19） |
 
 実際に使っている版の正は、`backend/build.gradle` と `frontend/package.json`・`e2e/package.json` と各 `package-lock.json`、`.github/workflows/*.yml`。この表は人が読むための一覧なので、版を上げたらここも直す。
 
@@ -120,3 +122,5 @@
 | 0.7 | 2026-11-21 | 画面の部品・フックのテスト（#53）のために React Testing Library 16.3.3・jsdom 31.0.1・Vitest のカバレッジを追加。Vitest を 5.1.1 に |
 | 0.8 | 2026-12-19 | 性能テスト（#61）のために Gatling 3.17.0 を追加 |
 | 0.9 | 2026-12-19 | E2E テスト（#64）のために Playwright 1.66.1・@axe-core/playwright 4.14.1 を追加 |
+| 1.0 | 2026-12-19 | CI（#66）のために GitHub Actions の部品の版を追加（#66 で書き漏らした行を #70 で足した） |
+| 1.1 | 2026-12-19 | AWS の構成の変更（infrastructure.md 0.7）に合わせ、AWS の行を S3＋CloudFront・ECS Fargate にし、Nginx の行を ECS Fargate・ECR に置きかえた（#70） |

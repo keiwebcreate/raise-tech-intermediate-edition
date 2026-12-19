@@ -2,7 +2,7 @@
 
 | 項目 | 内容 |
 |---|---|
-| 版 | 0.2（2026-12-19） |
+| 版 | 0.3（2026-12-19） |
 | 関係する文書 | [operations.md](operations.md)（運用設計書。監視の知らせ A1〜A5）・[logging.md](logging.md)（ログの見方）・[infrastructure.md](infrastructure.md)（AWS の構成） |
 | 状態 | **デプロイの前のたたき台**。実際に起きた障害・デプロイで確かめたことで直す（「【デプロイで確かめる】」の印） |
 
@@ -34,32 +34,37 @@ flowchart LR
 
 ### 1.1 どこで止まっているか（外から順に）
 
+構成は [infrastructure.md](infrastructure.md) 0.7 のとおり（画面は S3＋CloudFront、API は ECS Fargate。EC2・Nginx は使わない）。
+
 ```
-利用者 → CloudFront → ALB → EC2 [ Nginx → Spring Boot ] → RDS
-                                           └→ S3
+利用者 → CloudFront ─ 画面 ──→ S3（React のビルド結果）
+                    └ /api ─→ ALB → ECS Fargate（Spring Boot のタスク）→ RDS
+                                                                     └→ S3（画像・動画）
 ```
 
 | 見る順 | 確かめ方 | 止まっていたら |
 |---|---|---|
 | 1. CloudFront | CloudFront の住所を開く。CloudFront のエラーの画面が出るか | 2.1 |
-| 2. ALB | CloudWatch で ALB の 5xx（`HTTPCode_ELB_5XX_Count`）とターゲットの状態（`UnHealthyHostCount`） | 2.1 |
-| 3. EC2 | Session Manager で入り、`systemctl status` で Spring Boot と Nginx が動いているか | 2.1・2.6 |
-| 4. Spring Boot | CloudWatch Logs で ERROR のログ（logging.md 7.2） | 2.2 |
-| 5. RDS・S3 | ログの例外の種類（`error.type`）で、DB か S3 かを見る | 2.5・2.4 |
+| 2. 画面（S3） | 画面そのものが出るか。ブラウザの開発者ツールで `index.html`・JS・CSS が 403・404 になっていないか | 2.1 |
+| 3. ALB | CloudWatch で ALB の 5xx（`HTTPCode_ELB_5XX_Count`）とターゲットの状態（`HealthyHostCount`・`UnHealthyHostCount`） | 2.1 |
+| 4. ECS のタスク | ECS のコンソールで、サービスの「イベント」と、止まったタスクの「停止の理由」（起動できなかった・メモリが足りなかった など） | 2.1・2.6 |
+| 5. Spring Boot | CloudWatch Logs で ERROR のログ（logging.md 7.2）。起動に失敗したタスクのログも残る | 2.2 |
+| 6. RDS・S3 | ログの例外の種類（`error.type`）で、DB か S3 かを見る | 2.5・2.4 |
 
-- EC2 には SSH ではなく **Session Manager** で入る（infrastructure.md 6.1）
+- サーバーに入って調べる作り（SSH・Session Manager）はない。コンテナのログ（CloudWatch Logs）と、ECS のイベント・停止の理由で見る
 
 ## 2. よくある障害
 
-### 2.1 画面が開かない（502・503・504）
+### 2.1 画面が開かない・API が 502・503・504
 
 | 項目 | 内容 |
 |---|---|
-| 症状 | CloudFront の住所を開くと「502 Bad Gateway」「503 Service Unavailable」「504 Gateway Timeout」。知らせ A1・A2 |
-| 見る場所 | ALB のターゲットの状態（ヘルスチェック）・EC2 の `systemctl status nginx`・`systemctl status`（Spring Boot のサービス）・`journalctl -u`（そのサービスのログ） |
-| 切り分け | **502**：ALB から EC2 の Nginx につながらない（Nginx が止まった・セキュリティグループ）。または Nginx から Spring Boot につながらない（Spring Boot が止まった・起動中）／**503**：ALB の後ろに生きた EC2 がない（ヘルスチェックが失敗）／**504**：Spring Boot が返事をしない（重い処理・DB を待っている。2.5・2.7） |
-| 直し方 | 止まっているサービスを起動し直す（`systemctl restart`）。起動しない：`journalctl` で理由を見る（設定が読めない・DB につながらない・ポートが使われている）。デプロイの直後なら、1つ前の版に戻す（operations.md 7.2） |
-| 再発の防止 | systemd に「落ちたら自動で起動し直す」（`Restart=on-failure`）を入れる【デプロイで確かめる】。落ちた原因（メモリ不足など）を直す |
+| 症状 | 画面が真っ白・「AccessDenied」の画面が出る（画面のファイル）／API が「502 Bad Gateway」「503 Service Unavailable」「504 Gateway Timeout」を返し、画面に「読み込みに失敗しました」などが出る。知らせ A1・A2 |
+| 見る場所 | ブラウザの開発者ツールの「ネットワーク」（どの住所が何番を返したか）・ALB のターゲットの状態（ヘルスチェック）・ECS のサービスの「イベント」と止まったタスクの「停止の理由」・CloudWatch Logs（起動のときのログ） |
+| 切り分け | **画面のファイルが 403・404**：画面用の S3 にファイルがない（置き忘れ・`index.html` だけ古い）・CloudFront が S3 を読む許可（OAC とバケットのポリシー）の誤り・画面の住所（`/posts/1` など）を `index.html` に書き換える仕組み（CloudFront Functions）が効いていない（infrastructure.md 5章）／**502**：ALB からタスクにつながらない（タスクが起動の途中・止まった・セキュリティグループで 8081 番が開いていない）／**503**：ALB の後ろに、ヘルスチェックに通るタスクがない／**504**：Spring Boot が返事をしない（重い処理・DB を待っている。2.5・2.7） |
+| タスクが起動しないとき（停止の理由） | **イメージを取れない**（`CannotPullContainerError`）：ECR にイメージがない・タグの誤り・外への通信ができない（パブリック IP が付いていない）／**秘密の値を読めない**（`ResourceInitializationError`）：タスク実行ロールに Parameter Store を読む権限がない・値の名前の誤り／**アプリが起動に失敗した**（終了コードが 1 など）：CloudWatch Logs で理由を見る（設定が読めない・DB につながらない）／**メモリが足りない**（`OutOfMemoryError`・終了コード 137）：2.6 |
+| 直し方 | 画面：ビルドした結果を画面用の S3 に置き直し、CloudFront のキャッシュを消す。設定の誤りは Terraform を直して `apply`。サーバー：ECS は止まったタスクを自動で起動し直す。起動し直しても失敗が続くなら、停止の理由とログで原因を直す。デプロイの直後なら、1つ前のタスク定義の版に戻す（operations.md 7.2） |
+| 再発の防止 | ECS のデプロイの自動の戻し（デプロイサーキットブレーカー）と起動猶予を入れる（infrastructure.md 4章）【デプロイで確かめる】。デプロイの確認に「画面の住所を直接開く・再読み込みする」を入れる（operations.md 7.1）。落ちた原因（メモリ不足など）を直す |
 
 ### 2.2 API が 500 を返す（「通信に失敗しました」などが出る）
 
@@ -77,8 +82,8 @@ flowchart LR
 |---|---|
 | 症状 | 正しいパスワードでも「メールアドレスまたはパスワードが正しくありません」／「ログインの有効期限が切れました」がすぐ出る／ログインしてもすぐログイン画面に戻る |
 | 見る場所 | アクセスログの `/api/auth/login`・`/api/auth/refresh` の `status`。WARN のログ（「ログインに失敗しました」「ログインの失敗が多すぎるため断りました」「使用済みのリフレッシュトークンが使われたため…」） |
-| 切り分け | **429**（「しばらくしてから再度お試しください」）：回数制限。本番では接続元が Nginx の住所になり、**全員が同じ接続元に見えて**まとめて止められている疑い（logging.md 8章・infrastructure.md 5章）／**ログインの直後に 401・POST がすべて 403**：Cookie（ログインの Cookie・`XSRF-TOKEN`）やヘッダー `X-XSRF-TOKEN` が Spring Boot まで届いていない。CloudFront は設定によって Cookie・ヘッダーを ALB へ渡さないので、`/api/*` で「すべて渡す」設定になっているかを見る（アクセスログの `status` と、ブラウザの開発者ツールで送った Cookie を比べる）。ログインの Cookie の Secure は設定（`app.auth.cookie-secure`）で付けるので、HTTPS の伝え方には左右されない／**JWT の鍵**：EC2 ごとや起動ごとに鍵が違うと、作った JWT が読めない（Parameter Store の値を確かめる。値そのものは表示しない）／**時計**：EC2 の時計が大きくずれると、JWT の期限がおかしくなる（`timedatectl`）／**「使用済みのリフレッシュトークン」の WARN**：盗まれた疑いとして、その人のトークンをすべて取り消した（同じ人が2つのタブで同時に延ばしたときにも起きる。authentication.md 7.4） |
-| 直し方 | 接続元の取り方は、Nginx と Spring Boot の設定を直す（`X-Forwarded-For` を正しく引き継ぐ。infrastructure.md 5章）。Cookie・ヘッダーは CloudFront の `/api/*` の設定を直す（Terraform）。回数制限は、Spring Boot を起動し直すと消える（メモリに持っているため。authentication.md 9章）。鍵の違いは Parameter Store の値をそろえて起動し直す |
+| 切り分け | **429**（「しばらくしてから再度お試しください」）：回数制限。本番では、ALB がタスクにつなぐので、Spring Boot から見た接続元が ALB の住所になり、**全員が同じ接続元に見えて**まとめて止められている疑い（logging.md 8章・infrastructure.md 5章）／**ログインの直後に 401・POST がすべて 403**：Cookie（ログインの Cookie・`XSRF-TOKEN`）やヘッダー `X-XSRF-TOKEN` が Spring Boot まで届いていない。CloudFront は設定によって Cookie・ヘッダーを ALB へ渡さないので、`/api`・`/api/*` で必要な Cookie・ヘッダー・クエリ文字列を渡す設定（オリジンリクエストポリシー）になっているかを見る。`Set-Cookie` がブラウザまで届いているかも見る（アクセスログの `status` と、ブラウザの開発者ツールで送った Cookie を比べる）。ログインの Cookie の Secure は設定（`app.auth.cookie-secure`）で付けるので、HTTPS の伝え方には左右されない／**JWT の鍵**：タスクごとに鍵が違うと、作った JWT が読めない。鍵を入れ替えた直後は、新旧のタスクが少しの間重なる（Parameter Store の値を確かめる。値そのものは表示しない。operations.md 8章）／**時計**：Fargate の時計は AWS が合わせるので、ふつうはずれない／**「使用済みのリフレッシュトークン」の WARN**：盗まれた疑いとして、その人のトークンをすべて取り消した（同じ人が2つのタブで同時に延ばしたときにも起きる。authentication.md 7.4） |
+| 直し方 | 接続元の取り方は、Spring Boot の設定を直す（CloudFront → ALB が付けた `X-Forwarded-For` を正しく読む。利用者が付けた先頭の値はそのまま信じない。infrastructure.md 5章）。Cookie・ヘッダーは CloudFront の `/api`・`/api/*` の設定を直す（Terraform）。回数制限は、新しいタスクを起動すると消える（メモリに持っているため。authentication.md 9章）。鍵の違いは Parameter Store の値をそろえて、新しいタスクを起動する |
 | 再発の防止 | 【デプロイで確かめる】デプロイのときに、2つの別の接続元からログインを失敗させて、片方だけが止められることを確かめる |
 
 ### 2.4 画像・動画が出ない・送れない
@@ -87,8 +92,8 @@ flowchart LR
 |---|---|
 | 症状 | 投稿の画像が表示されない（壊れた画像の印）／「画像の送信に失敗しました」「動画の送信に失敗しました」 |
 | 見る場所 | ブラウザの開発者ツールの「ネットワーク」と「コンソール」（S3 からの 403・CORS のエラー・CSP〈読み込んでよいものの決まり〉のエラー）。ERROR・WARN のログ（S3 の例外） |
-| 切り分け | **1時間ほどたってから出なくなった**：表示用の期限付き URL の期限切れ（1時間。post.md 7章）。再読み込みで直る（不具合ではない）／**最初から出ない・403**：EC2 のロールに S3 の権限がない・バケット名の違い／**動画だけ送れない**：S3 の CORS に CloudFront の住所が入っていない・期限付きの送り先 URL（15分）の期限切れ／**CSP のエラー**：画面の CSP の S3 の住所（`vite.config.ts`）がバケットと合わない／**画像の送信だけ 500**：EC2 で WebP の道具（libwebp）が動かない（infrastructure.md 改訂 0.5） |
-| 直し方 | 権限・CORS・バケット名は Terraform を直して `apply`。CSP は画面を直してビルドし直す。WebP の道具は EC2 に入れる（【デプロイで確かめる】） |
+| 切り分け | **1時間ほどたってから出なくなった**：表示用の期限付き URL の期限切れ（1時間。post.md 7章）。再読み込みで直る（不具合ではない）／**最初から出ない・403**：タスクロールに画像・動画用の S3 の権限がない・バケット名（タスク定義の `S3_BUCKET`）の違い／**動画だけ送れない**：S3 の CORS に CloudFront の住所が入っていない・期限付きの送り先 URL（15分）の期限切れ／**CSP のエラー**：画面の CSP の S3 の住所（`vite.config.ts`）がバケットと合わない／**画像の送信だけ 500**：コンテナの中で WebP の道具（libwebp）が動かない（イメージの OS・CPU の種類が合わない。infrastructure.md 4章） |
+| 直し方 | 権限・CORS・バケット名は Terraform を直して `apply`。CSP は画面を直してビルドし直す。WebP の道具は、イメージの土台（OS・CPU の種類）を直して作り直す（【デプロイで確かめる】） |
 | 再発の防止 | デプロイの確認（operations.md 7.1）に「画像1枚・動画1本を投稿して表示する」を入れる |
 
 ### 2.5 DB に届かない
@@ -97,28 +102,28 @@ flowchart LR
 |---|---|
 | 症状 | ほとんどの API が 500。ログに DB の例外（つながらない・時間切れ・パスワードが違う）。知らせ A1・A3 |
 | 見る場所 | RDS の状態（動いているか・止まっているか）・RDS の `DatabaseConnections`・`CPUUtilization`・`FreeStorageSpace`（知らせ A4）。ログの `error.message` |
-| 切り分け | **止まっている**：手で止めた・メンテナンス中／**パスワードが違う**：Parameter Store の値と RDS のパスワードが合わない（入れ替えの途中。operations.md 8章）／**つながらない**：RDS のセキュリティグループが EC2 からを許していない（Terraform の変更のあと）／**容量がいっぱい**：書き込みが失敗する |
-| 直し方 | 起動する・パスワードをそろえて Spring Boot を起動し直す・セキュリティグループを直す。容量は RDS のストレージを増やす（Terraform）。データがおかしくなったときは、自動バックアップから戻す（operations.md 5章。新しい RDS ができる） |
+| 切り分け | **止まっている**：手で止めた・メンテナンス中／**パスワードが違う**：Parameter Store の値と RDS のパスワードが合わない（入れ替えの途中。operations.md 8章）／**つながらない**：RDS のセキュリティグループが Fargate のタスクからを許していない（Terraform の変更のあと）・接続先（タスク定義の `DB_URL`）の誤り／**容量がいっぱい**：書き込みが失敗する |
+| 直し方 | 起動する・パスワードをそろえて新しいタスクを起動する・セキュリティグループを直す。容量は RDS のストレージを増やす（Terraform）。データがおかしくなったときは、自動バックアップから戻す（operations.md 5章。新しい RDS ができる） |
 | 再発の防止 | 容量の知らせ（A4）が早めに来るよう、数字を見直す |
 
-### 2.6 EC2 のディスク・メモリがいっぱい
+### 2.6 タスクのメモリ・一時ファイルの置き場がいっぱい
 
 | 項目 | 内容 |
 |---|---|
-| 症状 | Spring Boot が落ちる・起動しない。画像の送信が失敗する（一時ファイルが書けない）。知らせ A2 |
-| 見る場所 | Session Manager で `df -h`（ディスク）・`free -m`（メモリ）・`journalctl --disk-usage`（systemd のログの量） |
-| 切り分け | **ディスク**：systemd のログ（journal）が溜まった・一時ファイル（画像の縮小の途中のファイル）が残った／**メモリ**：Java が使うメモリの上限が EC2 の大きさに合っていない（落ちると `journalctl` に「OutOfMemoryError」か、OS に止められた記録） |
-| 直し方 | `journalctl --vacuum-time=7d` で古いログを消す。残った一時ファイルを消す（WARN「一時ファイルを消せませんでした」の場所）。メモリは Java の上限（`-Xmx`）を見直すか、EC2 を大きくする |
-| 再発の防止 | journal の大きさの上限（`SystemMaxUse`）を決める【デプロイで確かめる】。ログは CloudWatch Logs に送っているので、EC2 に長く残さなくてよい |
+| 症状 | タスクが止まり、入れ替わる（知らせ A2）。画像の送信が失敗する（一時ファイルが書けない） |
+| 見る場所 | 止まったタスクの「停止の理由」（`OutOfMemoryError: Container killed due to memory usage`・終了コード 137）・ECS のサービスの `MemoryUtilization`・CloudWatch Logs（Java の「OutOfMemoryError」・WARN「一時ファイルを消せませんでした」） |
+| 切り分け | **メモリ**：Java が使うメモリの上限が、タスクのメモリ（タスク定義）に合っていない・画像の縮小で一時的に多く使った／**一時ファイルの置き場**：タスクの一時の置き場（Fargate は1タスクに決まった大きさ）に、画像の縮小の途中のファイルが残って溜まった |
+| 直し方 | メモリ：Java の上限（`-XX:MaxRAMPercentage` など）をタスクのメモリに合わせるか、タスクのメモリを増やす（タスク定義。費用が増えるので先に相談）。一時ファイル：新しいタスクを起動すると空に戻る。残る原因（消せなかった場所）を直す |
+| 再発の防止 | Java のメモリの上限の決め方を、タスクの大きさと一緒に決める【デプロイで確かめる】。ログは CloudWatch Logs に送っているので、タスクの中には残らない |
 
 ### 2.7 遅い
 
 | 項目 | 内容 |
 |---|---|
 | 症状 | タイムラインがなかなか出ない（N-12：最初の20件はおおむね1秒以内が目標） |
-| 見る場所 | アクセスログの `durationMs`（logging.md 7.2 の「遅い API」「API ごとの平均」）。EC2・RDS の CPU |
-| 切り分け | 特定の API だけ遅い：SQL（索引がない・N+1。開発で `DEBUG` の SQL のログを見る）／全部遅い：EC2 か RDS が小さすぎる・CPU が使い切られている |
-| 直し方 | SQL：索引を足す（Flyway の新しいファイル）・SQL の回数を減らす（N+1 のテストで確かめる。`SqlCounter`）。全部：EC2・RDS を大きくする（費用が増えるので、先に相談） |
+| 見る場所 | アクセスログの `durationMs`（logging.md 7.2 の「遅い API」「API ごとの平均」）。ECS のサービスの CPU・メモリ、RDS の CPU |
+| 切り分け | 特定の API だけ遅い：SQL（索引がない・N+1。開発で `DEBUG` の SQL のログを見る）／全部遅い：タスク（vCPU・メモリ）か RDS が小さすぎる・CPU が使い切られている |
+| 直し方 | SQL：索引を足す（Flyway の新しいファイル）・SQL の回数を減らす（N+1 のテストで確かめる。`SqlCounter`）。全部：タスクの vCPU・メモリや RDS を大きくする（費用が増えるので、先に相談） |
 | 再発の防止 | 遅かった API のテストに、SQL の回数のテストを足す。直したら、性能テスト（`perfTest`・`explainPerf`）で前と後を比べる。データが増えると遅くなる所は [performance-testing.md](performance-testing.md) 7章に挙げてある |
 
 ### 2.8 費用が急に増えた
@@ -127,7 +132,7 @@ flowchart LR
 |---|---|
 | 症状 | AWS Budgets のメール（知らせ A5） |
 | 見る場所 | Cost Explorer（サービスごと・日ごとの費用） |
-| 切り分け | 片付け忘れ（`terraform destroy` を忘れた・Terraform の外で作ったもの）／ログの量が多すぎる（CloudWatch Logs）／通信が多い（動画をたくさん見られた・おかしなアクセス）／シドニー以外のリージョンに何かある |
+| 切り分け | 片付け忘れ（`terraform destroy` を忘れた・Terraform の外で作ったもの。動かしたままの ALB・Fargate のタスク・パブリック IP・RDS は時間でかかる。operations.md 4.3）／ログの量が多すぎる（CloudWatch Logs）／ECR に古いイメージが溜まった／通信が多い（動画をたくさん見られた・おかしなアクセス）／シドニー以外のリージョンに何かある |
 | 直し方 | 使っていないなら片付ける（operations.md 4.2）。おかしなアクセスなら 2.9 |
 | 再発の防止 | 使い終わったら片付ける、をデプロイの手順の最後に入れる |
 
@@ -154,8 +159,8 @@ flowchart LR
 
 ## 時系列
 - 10:05 知らせ A1（5xx）が来た
-- 10:10 ALB のターゲットが Unhealthy。EC2 の Spring Boot が止まっていた
-- 10:15 起動し直して直った
+- 10:10 ALB の正常なターゲットが 0。ECS のタスクの停止の理由は「OutOfMemoryError」
+- 10:15 新しいタスクが自動で起動して直った。タスクのメモリを見直すイシューを立てた
 
 ## 原因
 
@@ -172,7 +177,7 @@ flowchart LR
 
 - 障害の記録は GitHub のイシュー（ラベル `incident`）に残す。決まった見出し（3章）で書く
 - 原因が分からなくても、まず使える状態に戻すこと（戻す・起動し直す）を先にする
-- systemd に「落ちたら自動で起動し直す」を入れる・journal の大きさの上限を決める（デプロイのときに）
+- （0.3）ECS のデプロイの自動の戻しと起動猶予を入れる・Java のメモリの上限をタスクの大きさに合わせる（デプロイのときに）
 - デプロイのときに、接続元の取り方（回数制限）を2つの接続元で試し、CloudFront が Cookie と CSRF のヘッダーを渡すことを確かめる
 
 ## 5. 改訂履歴
@@ -181,3 +186,4 @@ flowchart LR
 |---|---|---|
 | 0.1 | 2026-11-21 | たたき台を作成（イシュー #57） |
 | 0.2 | 2026-12-19 | 2.7（遅い）の再発の防止に、性能テスト（#61）を足した |
+| 0.3 | 2026-12-19 | AWS の構成の変更（infrastructure.md 0.7：S3＋CloudFront・ECS Fargate。EC2・Nginx は使わない）に合わせて直した（#70）。1.1 の見る順に画面（S3）と ECS のタスクを足し、2.1 に画面のファイルの 403・404 とタスクが起動しないときの停止の理由を、2.6 をタスクのメモリ・一時ファイルの置き場に。systemd・journal・Session Manager の手順を外した |
