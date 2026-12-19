@@ -7,10 +7,27 @@ import { defineConfig } from 'vitest/config'
 // - スクリプト・通信・画像などは、自分のサイト（'self'）のものだけ
 // - 見た目（style）だけは書き込みも許す（'unsafe-inline'）。Material UI（Emotion）が <style> を足すため
 // - 画像・動画は S3 の期限付き URL から読み（img-src・media-src）、動画は S3 へ直接送る（connect-src）。
-//   バケットの住所はシドニー（ap-southeast-2）の S3。バケット名はまだ決めていないので、* で受ける
+//   バケットの住所はシドニー（ap-southeast-2）の S3。ふだんはバケット名を * で受ける。
+//   AWS に出すときは、デプロイのスクリプト（deploy/deploy-frontend.ps1）が環境変数 MEDIA_BUCKET_ORIGIN に
+//   メディア用バケットの住所（https://<バケット名>.s3.ap-southeast-2.amazonaws.com）を入れてビルドし、その1つだけに絞る
 // - 選んだ動画を投稿の前に表示するため、media-src に blob:（手元のファイルの URL）も許す
 // - frame-ancestors（ほかのサイトへの埋め込みの禁止）は <meta> では効かないので、AWS で配信する側のヘッダーで付ける
-const S3_ORIGIN = 'https://*.s3.ap-southeast-2.amazonaws.com'
+const ANY_S3_ORIGIN = 'https://*.s3.ap-southeast-2.amazonaws.com'
+// 絞るときの住所の形（シドニーの S3 のバケットだけ。CSP に変な値を入れないため、形が違えばビルドを止める）
+const MEDIA_BUCKET_ORIGIN_PATTERN = /^https:\/\/[a-z0-9][a-z0-9.-]*\.s3\.ap-southeast-2\.amazonaws\.com$/
+
+function mediaBucketOrigin(): string {
+  const origin = process.env.MEDIA_BUCKET_ORIGIN
+  if (origin === undefined || origin === '') {
+    return ANY_S3_ORIGIN
+  }
+  if (!MEDIA_BUCKET_ORIGIN_PATTERN.test(origin)) {
+    throw new Error(
+      'MEDIA_BUCKET_ORIGIN は https://<バケット名>.s3.ap-southeast-2.amazonaws.com の形で指定してください',
+    )
+  }
+  return origin
+}
 
 // E2E テスト（e2e/。docs/e2e-testing.md）のときは、本番用の画面を --mode e2e で作る。
 // 画像は手元の S3Mock（compose.yaml の s3）から読むので、そのときだけ S3Mock の住所も許す。本番の CSP は変えない
@@ -18,7 +35,8 @@ const E2E_MODE = 'e2e'
 const S3_MOCK_ORIGIN = 'http://localhost:9090'
 
 function contentSecurityPolicy(mode: string): string {
-  const s3 = mode === E2E_MODE ? `${S3_ORIGIN} ${S3_MOCK_ORIGIN}` : S3_ORIGIN
+  const bucket = mediaBucketOrigin()
+  const s3 = mode === E2E_MODE ? `${bucket} ${S3_MOCK_ORIGIN}` : bucket
   return [
     "default-src 'self'",
     "script-src 'self'",

@@ -38,6 +38,26 @@ springdoc:
   # 返るエラーは API ごとに書く（関係のないエラーまで並ぶと、仕様書が読みにくいため）
   override-with-generic-response: false
 
+# ヘルスチェック（ALB が 8081 番で確かめる。docs/infrastructure.md 4章）。health 以外の Actuator は公開しない。
+# /actuator は /api の外なので、CloudFront は転送しない（利用者からは届かず、ALB だけが開く）
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        # /actuator/health/readiness・liveness を作る
+        enabled: true
+      # DB の名前などの中身は出さない（返すのは {"status":"UP"} だけ）
+      show-details: never
+      show-components: never
+      group:
+        readiness:
+          # 受け付けてよい状態か（DB につながるか）を見る
+          include: readinessState,db
+
 mybatis:
   # SQL を書いた XML の場所
   mapper-locations: classpath:mapper/*.xml
@@ -60,13 +80,19 @@ app:
     login-max-failures: 10
     login-failure-window: 15m
 
+  # 接続元 IP の取り方（ClientIpProperties・ClientIpResolver。docs/infrastructure.md 5章）。
+  # 本番（CloudFront → ALB → Fargate）だけ true（環境変数 USE_CLOUDFRONT_VIEWER_ADDRESS）。
+  # 開発・テストは false のまま（利用者が自分でヘッダーを付けられるので、CloudFront の後ろ以外では使わない）
+  client-ip:
+    use-cloudfront-viewer-address: ${USE_CLOUDFRONT_VIEWER_ADDRESS:false}
+
   # 画像・動画の保存先（S3）。StorageProperties で読む
   storage:
     # バケット名。本番は環境変数（Parameter Store）から渡す
     bucket: ${S3_BUCKET:}
     # 本番と同じシドニー（東京は使わない）
     region: ap-southeast-2
-    # 接続先。空なら本物の S3（本番。鍵は EC2 のロールから自動で読む）。開発・テストは S3Mock の住所を入れる
+    # 接続先。空なら本物の S3（本番。鍵は ECS のタスクロールから自動で読む）。開発・テストは S3Mock の住所を入れる
     endpoint: ${S3_ENDPOINT:}
     # 画面に渡す、画像・動画を見るための期限付き URL の期限
     view-url-ttl: 1h

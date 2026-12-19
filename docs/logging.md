@@ -2,7 +2,7 @@
 
 | 項目 | 内容 |
 |---|---|
-| 版 | 0.2（2026-12-19） |
+| 版 | 0.3（2026-12-20） |
 | 関係する要件 | N-31（内部情報の漏えい）・N-42（エラーをログに残す・パスワードやトークンは残さない）・[infrastructure.md](infrastructure.md)（CloudWatch Logs） |
 | 状態 | たたき台（ユーザーの確認待ち） |
 
@@ -126,7 +126,7 @@ stats count(*), avg(durationMs) by method, path
 
 - アクセスログの項目名は ECS の長い名前（`http.request.method` など）ではなく、短い名前（`method`・`path`・`status`・`durationMs`）にする。読みやすさのため
 - 返事のヘッダー `X-Request-Id` にリクエストの ID を入れる（画面でエラーが出たとき、ログを探す手がかりにする）
-- ログインの失敗と回数制限は WARN にし、接続元の IP アドレスを入れる（メールアドレスは入れない）。本番では CloudFront・ALB を通る（Spring Boot から見た接続元は ALB の住所になる）ので、本当の接続元の取り方はデプロイのときに見直す（infrastructure.md 5章）（authentication.md 9章と同じ）
+- ログインの失敗と回数制限は WARN にし、接続元の IP アドレスを入れる（メールアドレスは入れない）。本番では CloudFront・ALB を通る（Spring Boot から見た接続元は ALB の住所になる）ので、`ClientIpResolver` が CloudFront の付ける `CloudFront-Viewer-Address` から本当の接続元を取る（authentication.md 2章。設定がオフの開発・テストは `getRemoteAddr()`）。ログの `log.level` は `{"log":{"level":"ERROR"}}` の入れ子で、CloudWatch のメトリクスフィルターは `$.log.level` で書く
 - 400・401・403・404・409 は ERROR にしない
 
 ## 9. 改訂履歴
@@ -135,3 +135,4 @@ stats count(*), avg(durationMs) by method, path
 |---|---|---|
 | 0.1 | 2026-11-21 | たたき台を作成（イシュー #55） |
 | 0.2 | 2026-12-19 | AWS の構成の変更（infrastructure.md 0.7：ECS Fargate。EC2・Nginx は使わない）に合わせ、本番のログの送り方（awslogs）・画面のファイルを配るもの・接続元の説明を直した（#70） |
+| 0.3 | 2026-12-20 | 接続元を `ClientIpResolver` で取ることにした（#72）。ログの JSON の `log.level` が入れ子であることを、本番と同じイメージのログで確かめて書いた |

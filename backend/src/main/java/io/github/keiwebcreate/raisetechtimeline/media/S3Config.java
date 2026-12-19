@@ -18,7 +18,7 @@ import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 /**
  * S3 とやりとりする道具（AWS SDK for Java 2）を作る。
  *
- * - 本番：本物の S3。鍵はコードに書かず、EC2 に付けたロール（IAM ロール）から SDK が自動で読む
+ * - 本番：本物の S3。鍵はコードに書かず、ECS のタスクに付けたロール（タスクロール。IAM ロール）から SDK が自動で読む
  * - 開発・テスト：S3Mock。鍵を確かめないので、仮の文字を渡す。住所は http://localhost:9090/バケット名/キー の形（path-style）
  */
 @Configuration

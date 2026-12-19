@@ -20,6 +20,7 @@ import io.github.keiwebcreate.raisetechtimeline.auth.dto.LoginRequest;
 import io.github.keiwebcreate.raisetechtimeline.auth.dto.SignupRequest;
 import io.github.keiwebcreate.raisetechtimeline.auth.dto.UserResponse;
 import io.github.keiwebcreate.raisetechtimeline.common.error.RefreshTokenInvalidException;
+import io.github.keiwebcreate.raisetechtimeline.common.web.ClientIpResolver;
 import io.github.keiwebcreate.raisetechtimeline.media.MediaService;
 import io.github.keiwebcreate.raisetechtimeline.user.User;
 import io.github.keiwebcreate.raisetechtimeline.user.UserMapper;
@@ -49,14 +50,16 @@ public class AuthController {
 	private final AuthCookies authCookies;
 	private final UserMapper userMapper;
 	private final MediaService mediaService;
+	private final ClientIpResolver clientIpResolver;
 
 	public AuthController(AuthService authService, RefreshTokenService refreshTokenService, AuthCookies authCookies,
-			UserMapper userMapper, MediaService mediaService) {
+			UserMapper userMapper, MediaService mediaService, ClientIpResolver clientIpResolver) {
 		this.authService = authService;
 		this.refreshTokenService = refreshTokenService;
 		this.authCookies = authCookies;
 		this.userMapper = userMapper;
 		this.mediaService = mediaService;
+		this.clientIpResolver = clientIpResolver;
 	}
 
 	@Operation(summary = "新規登録")
@@ -78,7 +81,7 @@ public class AuthController {
 	@ApiResponse(responseCode = "429", description = "失敗が多すぎる。15分に10回まで（RATE_LIMITED。Retry-After ヘッダーに待つ秒数）")
 	@PostMapping("/login")
 	ResponseEntity<UserResponse> login(@Valid @RequestBody LoginRequest request, HttpServletRequest servletRequest) {
-		return withTokens(HttpStatus.OK, authService.login(request, servletRequest.getRemoteAddr()));
+		return withTokens(HttpStatus.OK, authService.login(request, clientIpResolver.resolve(servletRequest)));
 	}
 
 	@Operation(summary = "ログインの延長", description = "Cookie REFRESH_TOKEN（7日）で、期限の切れた ACCESS_TOKEN（15分）を取り直す")

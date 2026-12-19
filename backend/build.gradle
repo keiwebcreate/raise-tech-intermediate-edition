@@ -43,6 +43,8 @@ dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-webmvc'
 	implementation 'org.springframework.boot:spring-boot-starter-security'
 	implementation 'org.springframework.boot:spring-boot-starter-validation'
+	// ヘルスチェック（ALB がタスクの生死を確かめる /actuator/health/readiness）。health 以外は公開しない（application.yml の management）
+	implementation 'org.springframework.boot:spring-boot-starter-actuator'
 	// テーブルの作成・変更は Flyway（src/main/resources/db/migration）
 	implementation 'org.springframework.boot:spring-boot-starter-flyway'
 	implementation 'org.flywaydb:flyway-database-postgresql'
@@ -111,6 +113,8 @@ tasks.named('bootRun') {
 
 // 本番（java -jar で起動）用。jar の目録（MANIFEST）に書くと、起動のときに付けなくてよい
 tasks.named('bootJar') {
+	// Dockerfile が決まった名前で取れるようにする（version を付けない）
+	archiveFileName = 'app.jar'
 	manifest {
 		attributes 'Enable-Native-Access': 'ALL-UNNAMED'
 	}

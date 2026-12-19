@@ -314,6 +314,15 @@ class AuthApiTest {
 				.andExpect(jsonPath("$.code").value("CSRF_INVALID"));
 	}
 
+	@Test
+	void XSRF_TOKENのCookieにも_設定どおりSecureが付く() throws Exception {
+		// 本番は ALB → Fargate が HTTP なので、request.isSecure() は false。それでも Secure を付ける（設定 app.auth.cookie-secure）
+		// MockMvc の GET は HTTP（Secure でない）で送られるので、ALB の後ろと同じ状況
+		Cookie csrf = mockMvc.perform(get("/api/auth/me")).andReturn().getResponse().getCookie("XSRF-TOKEN");
+		assertThat(csrf).as("Cookie XSRF-TOKEN").isNotNull();
+		assertThat(csrf.getSecure()).isTrue();
+	}
+
 	// ===== 道具 =====
 
 	private ResultActions signup(String email, String username, String displayName) throws Exception {
