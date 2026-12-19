@@ -63,10 +63,24 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
     await use(apiOf(context))
   },
 
-  pageAs: async ({ browser, authState, baseURL, viewport }, use) => {
+  // そのブラウザ（project）の設定を引き継ぐ。スマホのまねなら、2人目の画面もスマホ（名乗り・指の操作・画面の細かさ）にする
+  pageAs: async (
+    { browser, authState, baseURL, viewport, userAgent, isMobile, hasTouch, deviceScaleFactor, locale, timezoneId },
+    use,
+  ) => {
     const contexts: Awaited<ReturnType<typeof browser.newContext>>[] = []
     await use(async (name) => {
-      const context = await browser.newContext({ baseURL, viewport, storageState: await authState(name) })
+      const context = await browser.newContext({
+        baseURL,
+        viewport,
+        userAgent,
+        isMobile,
+        hasTouch,
+        deviceScaleFactor,
+        locale,
+        timezoneId,
+        storageState: await authState(name),
+      })
       contexts.push(context)
       return context.newPage()
     })

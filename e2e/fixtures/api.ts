@@ -7,13 +7,22 @@ import { PASSWORD, type E2eUser } from './users.ts'
 export type Post = { id: number; content: string; likeCount: number; liked: boolean }
 export type Comment = { id: number; content: string; mine: boolean }
 
-async function xsrfHeader(request: APIRequestContext): Promise<Record<string, string>> {
+async function xsrfToken(request: APIRequestContext): Promise<string | undefined> {
   const state = await request.storageState()
-  const token = state.cookies.find((cookie) => cookie.name === 'XSRF-TOKEN')?.value
+  return state.cookies.find((cookie) => cookie.name === 'XSRF-TOKEN')?.value
+}
+
+async function xsrfHeader(request: APIRequestContext): Promise<Record<string, string>> {
+  let token = await xsrfToken(request)
   if (!token) {
-    // まだ CSRF の Cookie がなければ、もらう（ログイン前の /me は 401 だが、Cookie は付く）
+    // まだ CSRF の Cookie がなければ、もらう（ログイン前の /me は 401 だが、Cookie は付く）。もらい直すのは1回だけ
     await request.get('/api/auth/me')
-    return xsrfHeader(request)
+    token = await xsrfToken(request)
+  }
+  if (!token) {
+    throw new Error(
+      'CSRF の Cookie（XSRF-TOKEN）をもらえませんでした。サーバーが e2e の設定で動いているかを確かめてください',
+    )
   }
   return { 'X-XSRF-TOKEN': token }
 }
