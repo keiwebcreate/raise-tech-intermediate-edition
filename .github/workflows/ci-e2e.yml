@@ -1,0 +1,148 @@
+# E2E テストの CI：Chrome でシナリオ・アクセシビリティ・320px（docs/e2e-testing.md 6章）
+# DB と S3Mock はサービスコンテナ（講義と同じ形）。サーバーと画面は Playwright が起動する（e2e/playwright.config.ts の webServer）
+# 6つのブラウザ（test:all）と画面の速さ（test:perf・e2e/performance/）は CI の対象外。手元で流す
+name: CI E2E
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # CI の中で使い捨てる DB のためだけの値（本番・開発のパスワードとは別。秘密ではない）。
+  # サーバー（application.yml）と e2e/fixtures/db.ts の psql がこの環境変数を読む
+  SNS_DB_PASSWORD: ci-only-e2e-password
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    # 手元の compose.yaml と同じ版・ポート（5433・9090）
+    services:
+      db:
+        image: postgres:18
+        env:
+          POSTGRES_DB: sns_app
+          POSTGRES_USER: sns_app_user
+          POSTGRES_PASSWORD: ci-only-e2e-password
+        ports:
+          - 5433:5432
+        # 受け付けられるようになるまで待ってから、手順を始める
+        options: >-
+          --health-cmd "pg_isready -U sns_app_user -d sns_app"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      s3:
+        image: adobe/s3mock:5.2.3
+        env:
+          COM_ADOBE_TESTING_S3MOCK_STORE_INITIAL_BUCKETS: raisetechtimeline-dev
+          COM_ADOBE_TESTING_S3MOCK_STORE_REGION: ap-southeast-2
+        ports:
+          - 9090:9090
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: 変わったファイルを見る
+        id: filter
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d
+        with:
+          predicate-quantifier: some-with-excludes
+          filters: |
+            e2e:
+              - 'frontend/**'
+              - 'backend/**'
+              - '!backend/src/gatling/**'
+              - 'e2e/**'
+              - '!e2e/performance/**'
+              - '.github/workflows/ci-e2e.yml'
+
+      # JWT の鍵は毎回作り直し、記録（ログ）には *** と出す
+      - name: JWT の鍵を作る
+        if: steps.filter.outputs.e2e == 'true'
+        run: |
+          secret="$(openssl rand -base64 48)"
+          echo "::add-mask::$secret"
+          echo "SNS_JWT_SECRET=$secret" >> "$GITHUB_ENV"
+
+      - name: Java を用意する
+        if: steps.filter.outputs.e2e == 'true'
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: gradle
+
+      - name: Node.js を用意する
+        if: steps.filter.outputs.e2e == 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: e2e/.node-version
+          cache: npm
+          cache-dependency-path: |
+            frontend/package-lock.json
+            e2e/package-lock.json
+
+      - name: 画面の部品を入れる
+        if: steps.filter.outputs.e2e == 'true'
+        working-directory: frontend
+        run: npm ci
+
+      - name: E2E の部品を入れる
+        if: steps.filter.outputs.e2e == 'true'
+        working-directory: e2e
+        run: npm ci
+
+      # Playwright は型を確かめずに動くので、E2E のコードの型と整形はここで確かめる（手元の PR の前の決まりと同じ）
+      - name: E2E のコードの型チェック
+        if: steps.filter.outputs.e2e == 'true'
+        working-directory: e2e
+        run: npm run typecheck
+
+      - name: E2E のコードの整形のチェック（Prettier）
+        if: steps.filter.outputs.e2e == 'true'
+        working-directory: e2e
+        run: npm run format:check
+
+      - name: Chrome を入れる
+        if: steps.filter.outputs.e2e == 'true'
+        working-directory: e2e
+        run: npx playwright install --with-deps chromium
+
+      # 先にコンパイルしておき、Playwright がサーバーを起動するときの待ち時間（180秒）に間に合わせる
+      - name: サーバーをコンパイルする
+        if: steps.filter.outputs.e2e == 'true'
+        working-directory: backend
+        run: ./gradlew classes
+
+      - name: E2E の DB を作る
+        if: steps.filter.outputs.e2e == 'true'
+        working-directory: e2e
+        run: npm run db:create
+
+      - name: E2E テスト（Chrome。シナリオ・アクセシビリティ・320px）
+        if: steps.filter.outputs.e2e == 'true'
+        working-directory: e2e
+        run: npm run test:ci
+
+      # 失敗したときも残す（どの画面で止まったかを、写真・動画・トレースで見られる。7日で消える）
+      - name: 報告を残す
+        if: ${{ !cancelled() && steps.filter.outputs.e2e == 'true' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: |
+            e2e/playwright-report/
+            e2e/test-results/
+          retention-days: 7

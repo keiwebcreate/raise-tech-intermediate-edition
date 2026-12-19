@@ -59,6 +59,21 @@ RaiseTech 中級編の課題（学習目的）として、フロントエンド�
 
 詳細は [テスト方針](docs/testing.md) を参照。
 
+### CI（GitHub Actions）
+
+PR を出したときと main に入ったときに、**GitHub Actions** が自動でテストを流す。3つとも成功しないと main にマージできない。
+
+| ワークフロー | 流すもの |
+|---|---|
+| CI 画面（`frontend`） | lint・整形のチェック・型チェックとビルド・Vitest |
+| CI サーバー（`backend`） | `./gradlew check`（テスト・Checkstyle・SpotBugs。DB は Testcontainers の PostgreSQL 18） |
+| CI E2E（`e2e`） | Chrome で E2E のシナリオ・アクセシビリティ・320px（DB と S3Mock はサービスコンテナ） |
+
+- 変わったファイルを見て、関係がなければテストを飛ばす（例：文書だけの PR では、すぐに合格で終わる）
+- 性能テスト（Gatling・画面の速さ）と6つのブラウザは CI では流さず、手元で好きなときに流す
+
+詳細は [テスト方針](docs/testing.md) 6章を参照。
+
 ### 性能テスト（好きなときに流す）
 
 上のテストとは別に、**Gatling** で性能テスト（パフォーマンステスト）を用意している。数分かかり、サーバーと DB を起動してデータを入れてから流すので、`check` では流れず、必要なとき（SQL・索引を変えたとき、デプロイの前など）に手で流す。
@@ -80,7 +95,7 @@ RaiseTech 中級編の課題（学習目的）として、フロントエンド�
 
 ### E2E テストと画面の速さ（好きなときに流す）
 
-**Playwright** で本物のブラウザを動かし、利用者の一連の動き（新規登録・投稿・コメント・いいね・フォロー・プロフィール・タイムライン・検索）を画面から通しで確かめる。サーバーと画面を起動して流すので、`check` では流れず、必要なとき（画面やサーバーの作りを変えたとき、デプロイの前など）に手で流す。
+**Playwright** で本物のブラウザを動かし、利用者の一連の動き（新規登録・投稿・コメント・いいね・フォロー・プロフィール・タイムライン・検索）を画面から通しで確かめる。サーバーと画面を起動して流すので、`check` では流れず、必要なとき（画面やサーバーの作りを変えたとき、デプロイの前など）に手で流す。CI では Chrome のシナリオ・アクセシビリティ・320px が毎回流れる。
 
 - シナリオ30件に加え、**アクセシビリティ**（axe-core で WCAG 2.1 AA）と**横幅 320px** でのはみ出しも確かめる
 - 要件のブラウザ6つ（Chrome・Edge・Firefox・Safari の中身〈WebKit〉・iPhone と Android のまね）で流せる
@@ -119,6 +134,7 @@ Intermediate_edition/
 ├── frontend/          # フロントエンド（React + Vite）
 ├── backend/           # バックエンド（Spring Boot）。src/gatling/ は性能テスト（Gatling）
 ├── e2e/               # E2E テストと画面の速さ（Playwright）
+├── .github/workflows/ # CI（GitHub Actions）。画面・サーバー・E2E の3つ
 ├── compose.yaml       # 開発用の PostgreSQL 18 と S3Mock（S3 の代わり）（Docker）
 ├── terraform/         # インフラ構成（AWS / Terraform）※これから作る
 ├── mockup/            # 動くモックアップ（HTML・CSS・JavaScript）。index.html をブラウザで開く

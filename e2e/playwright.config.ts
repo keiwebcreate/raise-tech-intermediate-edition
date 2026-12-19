@@ -21,7 +21,10 @@ export default defineConfig({
   // やり直しは CI のときだけ（講義と同じ）。手元では 0 にして、ときどき落ちるテストを隠さない
   retries: process.env.CI ? 2 : 0,
   forbidOnly: Boolean(process.env.CI),
-  reporter: [['list'], ['html', { open: 'never' }]],
+  // CI では github も足す（失敗したテストの場所が、PR の画面のファイルの行に出る）
+  reporter: process.env.CI
+    ? [['list'], ['github'], ['html', { open: 'never' }]]
+    : [['list'], ['html', { open: 'never' }]],
   globalSetup: './fixtures/global-setup.ts',
   globalTeardown: './fixtures/global-teardown.ts',
 
