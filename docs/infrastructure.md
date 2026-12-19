@@ -2,7 +2,7 @@
 
 | 項目 | 内容 |
 |---|---|
-| 版 | 0.7 |
+| 版 | 0.8 |
 | 作成日 | 2026-11-08 |
 | 状態 | **現時点の案**（S3＋CloudFront・ECS Fargate・ALB。リソースの大きさやデプロイの詳細は後で決める。AWS への構築は未実施） |
 | リージョン | シドニー（ap-southeast-2）。**東京は使わない** |
@@ -189,13 +189,25 @@ flowchart LR
 | 可用性・スケール | 初期は常時1タスク・RDS Single-AZ。複数タスク化の際はログイン失敗回数の共有・定期処理の重複実行を検討する |
 | 動画の配信 | 今は S3 の期限付き URL から直接。見る人が増えて費用や速さが気になったら、S3 も CloudFront から配る |
 
-### 8.1 関連文書の追従が必要な箇所
+### 8.1 関連文書の追従（#70 で直した）
 
-今回の更新対象はこの文書。次の文書に残る EC2・Nginx 前提の記述は、実装・運用手順を決める際に更新する。
+0.7 の構成の変更に合わせて、次の文書の EC2・Nginx 前提の記述を直した（2026-12-19、#70）。
 
-- [operations.md](operations.md)：EC2 の状態監視を ECS・ALB の監視へ変更。systemd・ログエージェント・OS の更新を、コンテナのログ送信・イメージ更新へ変更。jar の配置と戻し方、S3・ECR を含む片付け手順、費用の対象も見直す
-- [incident-response.md](incident-response.md)：EC2・Nginx の確認手順を、ECS のサービスイベント・停止理由・コンテナログ・ALB ターゲットの確認へ変更する
-- その他の設計書や引き継ぎメモにある旧構成への参照も、関連作業で揃える
+- [operations.md](operations.md) 0.2：
+  - 監視：EC2 の状態の監視を、ALB の正常なターゲットの数と ECS の監視へ
+  - ログと定期の作業：systemd・ログのエージェント・OS の更新を、`awslogs` とイメージの作り直しへ
+  - 片付け・費用：ECR と2つの S3 を含む片付け、費用の対象（Fargate・パブリック IP・ECR）
+  - デプロイと戻し方：タスク定義の版で戻す形へ
+- [incident-response.md](incident-response.md) 0.3：
+  - 見る場所：EC2・Nginx の確認の手順を、ECS のサービスのイベント・停止の理由・コンテナのログ・ALB のターゲットの確認へ
+  - 足したもの：画面のファイルの 403・404、タスクのメモリ・一時ファイルの置き場
+- [requirements.md](requirements.md) 0.4（N-30・公開先・未決事項）
+- [tech-stack.md](tech-stack.md) 1.1（Nginx の行を ECS Fargate・ECR に）
+- [logging.md](logging.md) 0.2（本番のログの送り方・接続元）
+- [features/post.md](features/post.md) 0.9
+- README
+
+デプロイの作業（Dockerfile・Terraform・ヘルスチェックの追加など）で決まったことは、そのときにこれらの文書にも書き足す。
 
 ### 8.2 AWS 公式資料
 
@@ -218,3 +230,4 @@ flowchart LR
 | 0.5 | 2026-11-08 | 画像も選んだときに `tmp/` へ置く形になったので、S3 の `tmp/` の説明を直した。EC2 で WebP の道具（libwebp）が動くかは、デプロイのときに確かめる |
 | 0.6 | 2026-11-21 | 運用設計書（#57）に合わせて、CloudWatch のアラームと SNS（メールの知らせ）を足した（ユーザーの決定）。運用は [operations.md](operations.md)、障害の手順は [incident-response.md](incident-response.md) |
 | 0.7 | 2026-12-19 | ユーザーの決定により、画面を S3＋CloudFront、API を ALB → ECS Fargate（Spring Boot）へ変更し、EC2・Nginx を廃止。ECR・OAC・タスクの権限とネットワーク、キャッシュ・認証情報の転送、デプロイと戻し方、未決事項・関連文書への影響を整理 |
+| 0.8 | 2026-12-19 | 8.1 の関連文書（operations.md・incident-response.md など）を新しい構成に合わせて直したので、8.1 を「直した」に書きかえた（#70） |

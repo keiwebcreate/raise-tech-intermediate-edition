@@ -2,7 +2,7 @@
 
 | 項目 | 内容 |
 |---|---|
-| 版 | 0.3 |
+| 版 | 0.4 |
 | 作成日 | 2026-11-08 |
 | 状態 | たたき台（ユーザーの確認待ち） |
 
@@ -96,7 +96,7 @@ ID の頭文字：N = 非機能（Non-functional）。
 | N-27 | ログイン状態の盗用 | JWT（ログインの証明書）は HttpOnly の Cookie に入れ、画面の JavaScript から読めないようにする。期限を付ける |
 | N-28 | 画像・動画に見せかけたファイル | アップロードされたファイルは、中身が本当に画像・動画（MP4）かをサーバーで確かめる。だめなら S3 からも消す |
 | N-29 | 秘密情報の漏えい | パスワードや AWS の鍵はコードや Git に書かない。本番は AWS の Parameter Store に入れる |
-| N-30 | DB への直接攻撃 | DB（RDS）はインターネットに公開せず、EC2 からだけ接続できるようにする |
+| N-30 | DB への直接攻撃 | DB（RDS）はインターネットに公開せず、アプリ（ECS Fargate のタスク）からだけ接続できるようにする |
 | N-31 | 内部情報の漏えい | エラーの詳細（スタックトレース）を画面や API の返事に出さない |
 
 ### 3.4 運用・保守
@@ -115,7 +115,7 @@ ID の頭文字：N = 非機能（Non-functional）。
 | 項目 | 内容 |
 |---|---|
 | 技術スタック | React・TypeScript、Java・Spring Boot、PostgreSQL。バージョンは **[技術スタック（tech-stack.md）](tech-stack.md)** を参照 |
-| 公開先 | AWS（シドニーリージョン）。CloudFront（HTTPS）・ALB・EC2・RDS・S3（画像・動画）。詳しくは **[インフラ構成（infrastructure.md）](infrastructure.md)** |
+| 公開先 | AWS（シドニーリージョン）。CloudFront（HTTPS）・S3（画面）・ALB・ECS Fargate（Spring Boot）・RDS・S3（画像・動画）。詳しくは **[インフラ構成（infrastructure.md）](infrastructure.md)** |
 | 開発環境 | Windows 11。DB は Docker の PostgreSQL 18 |
 | ソース管理 | Git・GitHub |
 
@@ -142,7 +142,7 @@ ID の頭文字：N = 非機能（Non-functional）。
 ## 6. 未決事項（設計の工程で決める）
 
 - ~~HTTPS の付け方~~ → ALB の前に CloudFront を置き、CloudFront の住所で HTTPS にする（[infrastructure.md](infrastructure.md)。2026-11-08 決定）
-- EC2・RDS の大きさなど細かい設定（講義で決める）
+- Fargate のタスク・RDS の大きさなど細かい設定（講義・費用を見て決める）
 - ~~JWT の期限と、期限が切れたときの扱いの細かい決まり~~ → アクセストークン15分＋リフレッシュトークン7日（[authentication.md](features/authentication.md) 7章。2026-11-08 決定）
 
 ---
@@ -168,3 +168,4 @@ ID の頭文字：N = 非機能（Non-functional）。
 | 0.1 | 2026-11-08 | 講義の指示とユーザーとの相談（文字数・タイムラインのタブ・フォローの入口など）をもとに、たたき台を作成 |
 | 0.2 | 2026-11-08 | コメントへの返信・コメントへのいいねを、対象外から機能に移した（ユーザーの指示。X と同じにする）。投稿の画像を4枚までにし、動画（1本）を追加（ユーザーの指示）。HTTPS は CloudFront で付けることに決定（6章） |
 | 0.3 | 2026-11-08 | SEO 対策を対象外に追加（5章。Lighthouse の品質チェックのあとのユーザーの判断） |
+| 0.4 | 2026-12-19 | AWS の構成の変更（infrastructure.md 0.7：S3＋CloudFront・ECS Fargate。EC2 は使わない。ユーザーの決定）に合わせ、N-30・4章（公開先）・6章（未決事項）の EC2 を直した（#70） |

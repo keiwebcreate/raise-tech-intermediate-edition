@@ -26,7 +26,7 @@ RaiseTech 中級編の課題（学習目的）として、フロントエンド�
 | フロントエンド | React 19 + TypeScript 7.0 + Vite 8 + Material UI 9 + axios（Node.js 24） |
 | バックエンド | Java 25 + Spring Boot 4.1 + Gradle + MyBatis + Flyway（認証は JWT・jjwt） |
 | データベース | PostgreSQL 18 |
-| インフラ | AWS（CloudFront + ALB + EC2 + RDS + S3）+ Terraform。シドニーリージョン |
+| インフラ | AWS（画面：S3 + CloudFront、API：ALB + ECS Fargate + RDS、画像・動画：S3）+ Terraform。シドニーリージョン |
 
 詳細は [技術スタック](docs/tech-stack.md) を参照。
 

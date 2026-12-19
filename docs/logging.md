@@ -2,7 +2,7 @@
 
 | 項目 | 内容 |
 |---|---|
-| 版 | 0.1（2026-11-21） |
+| 版 | 0.2（2026-12-19） |
 | 関係する要件 | N-31（内部情報の漏えい）・N-42（エラーをログに残す・パスワードやトークンは残さない）・[infrastructure.md](infrastructure.md)（CloudWatch Logs） |
 | 状態 | たたき台（ユーザーの確認待ち） |
 
@@ -20,7 +20,7 @@
 |---|---|
 | 形 | **ECS**（Elastic Common Schema。広く使われる決まった項目名）。`logging.structured.format.console: ecs`（ユーザーの決定） |
 | 出す先 | 標準出力（コンソール）だけ。ファイルには書かない |
-| 本番 | systemd が受け取り、CloudWatch Logs へ送る（14日保存。送り方は運用設計書で決める） |
+| 本番 | ECS のタスク定義のログの設定（`awslogs`）で、コンテナの標準出力を CloudWatch Logs へ送る（14日保存。operations.md 3章） |
 | 開発・テスト | **開発中・テストも JSON**（本番と同じ形。ユーザーの決定） |
 | 環境の名前 | `service.environment` に `production`（本番）・`development`（開発）・`test`（テスト） |
 
@@ -70,7 +70,7 @@ Spring Boot が ECS の形で入れる項目に、このアプリの項目を足
 | 期限切れのリフレッシュトークンの片付け（1日1回） | INFO | `RefreshTokenCleanupJob` | 消した件数 |
 | SQL（開発だけ） | DEBUG | MyBatis の Mapper | SQL と値 |
 
-- アクセスログは `/api/` の住所だけ出す（画面のファイルは Nginx が配るので、Spring Boot には来ない）
+- アクセスログは `/api/` の住所だけ出す（画面のファイルは CloudFront が画面用の S3 から配るので、Spring Boot には来ない）
 
 ## 6. 出さないもの
 
@@ -126,7 +126,7 @@ stats count(*), avg(durationMs) by method, path
 
 - アクセスログの項目名は ECS の長い名前（`http.request.method` など）ではなく、短い名前（`method`・`path`・`status`・`durationMs`）にする。読みやすさのため
 - 返事のヘッダー `X-Request-Id` にリクエストの ID を入れる（画面でエラーが出たとき、ログを探す手がかりにする）
-- ログインの失敗と回数制限は WARN にし、接続元の IP アドレスを入れる（メールアドレスは入れない）。本番では CloudFront・ALB・Nginx を通るので、本当の接続元の取り方はデプロイのときに見直す（authentication.md 9章と同じ）
+- ログインの失敗と回数制限は WARN にし、接続元の IP アドレスを入れる（メールアドレスは入れない）。本番では CloudFront・ALB を通る（Spring Boot から見た接続元は ALB の住所になる）ので、本当の接続元の取り方はデプロイのときに見直す（infrastructure.md 5章）（authentication.md 9章と同じ）
 - 400・401・403・404・409 は ERROR にしない
 
 ## 9. 改訂履歴
@@ -134,3 +134,4 @@ stats count(*), avg(durationMs) by method, path
 | 版 | 日付 | 内容 |
 |---|---|---|
 | 0.1 | 2026-11-21 | たたき台を作成（イシュー #55） |
+| 0.2 | 2026-12-19 | AWS の構成の変更（infrastructure.md 0.7：ECS Fargate。EC2・Nginx は使わない）に合わせ、本番のログの送り方（awslogs）・画面のファイルを配るもの・接続元の説明を直した（#70） |
