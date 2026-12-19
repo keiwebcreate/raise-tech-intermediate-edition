@@ -3,7 +3,7 @@ import { canSubmitContent, countChars, remainingLevel } from './text.ts'
 
 describe('countChars', () => {
   it('ひらがな・英字・絵文字をどれも1文字と数える', () => {
-    expect(countChars('あいう')).toBe(4)
+    expect(countChars('あいう')).toBe(3)
     expect(countChars('abc')).toBe(3)
     expect(countChars('😀😀')).toBe(2)
   })
