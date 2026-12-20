@@ -89,7 +89,7 @@ Terraform は `var.image_digest`（`terraform/image.auto.tfvars` に書く）が
 | CloudFront・S3・ECR・CloudWatch・SNS | 確かめる程度の量ではごくわずか | 量でかかる |
 | 合計 | **約 0.125 USD／時** | 段階 1 だけなら約 0.05〜0.065 USD／時 |
 
-2026-12-20 に作った環境は、約 1 時間強（09:00〜）動かし、日本時間の午前中に片付けた。**実際の金額は Cost Explorer に出るのが翌日以降なので、destroy のあとに見て、ここに書く**（9.4）。
+2026-12-20 に作った環境は、日本時間の 08:40 ごろ（段階 1 の apply）から 09:44（destroy が終わった時刻）まで、約 1 時間 5 分だけ動かした。目安は 0.125 USD × 約 1.1 時間 ＝ **約 0.14 USD 以下**（段階 1 だけの時間は単価が低い）。Cost Explorer に出るのは翌日以降なので、実際の金額は反映後に見て確かめる（9.4）。
 
 ## 4. 準備（最初に1回だけ）
 
@@ -246,7 +246,18 @@ terraform -chdir=terraform apply destroy.tfplan
 
 ### 9.4 destroy の結果
 
-（destroy のあとに書く）
+2026-12-20 の実績：
+
+| 項目 | 結果 |
+|---|---|
+| plan | 0 追加・0 変更・63 削除（RDS の最終スナップショットは残さない：`skip_final_snapshot = true`） |
+| apply | 63 件すべて削除。terraform の state は 0 件。約 5 分（ECS サービス 2 分 32 秒・RDS 1 分 54 秒・CloudFront 3 分 19 秒） |
+| 動かした時間 | 08:40 ごろ〜09:44（約 1 時間 5 分）。目安の費用は約 0.14 USD 以下 |
+| 残りものの確認（読むだけの `aws` コマンド、シドニー） | ECS クラスター・ALB・RDS・ECR・S3（`raisetechtimeline` を含む名前）・Parameter Store（`/raisetechtimeline/`）・ロググループ・SNS トピック・アラーム・VPC・IAM ロール・NAT ゲートウェイ・Elastic IP はすべて 0 件。CloudFront のディストリビューションも 0 件 |
+| RDS の自動スナップショット | destroy の直後（09:44）は `rds:` で始まる名前のものが 1 件見えたが、数分後には 0 件になった（下の注） |
+| 消えたデータ | 確かめ用のユーザー・投稿・画像・動画（DB と S3 ごと）。新しく作ると JWT の鍵が変わるので、前のログインは使えない |
+
+> 注：`rds:` で始まるスナップショットは、RDS が自動で取るバックアップ。インスタンスを消すと一緒に消える設定（`delete_automated_backups` の既定は true）だが、消えるまで少し時間がかかる。destroy の直後に見えたときは、しばらくしてからもう一度 `aws rds describe-db-snapshots` で確かめる。
 
 ## 10. 安全のための決まり
 
