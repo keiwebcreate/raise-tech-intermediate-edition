@@ -53,25 +53,40 @@ resource "aws_cloudwatch_metric_alarm" "alb_5xx" {
   }
 }
 
-# A2：動いているタスクが 0 の状態が 5 分続く。タスクがないとき（段階1）に鳴り続けないよう、サービスと同じ条件で作る
+# A2：正常なタスクが 0 の状態が 5 分続く。タスクがないとき（段階1）に鳴り続けないよう、サービスと同じ条件で作る
+# タスクが 0 になると、ALB は HealthyHostCount のデータ自体を出さなくなる。treat_missing_data = "breaching" だけでは
+# 鳴らなかった（2026-12-20 に AWS で確かめた）ので、FILL で「データなし」を 0 として数える
 resource "aws_cloudwatch_metric_alarm" "no_healthy_task" {
   count = local.deploy_service ? 1 : 0
 
   alarm_name          = "${var.project_name}-A2-no-healthy-task"
   alarm_description   = "No healthy task for 5 minutes (docs/operations.md A2)"
-  namespace           = "AWS/ApplicationELB"
-  metric_name         = "HealthyHostCount"
-  statistic           = "Minimum"
-  period              = 60
-  evaluation_periods  = 5
-  threshold           = 1
   comparison_operator = "LessThanThreshold"
+  threshold           = 1
+  evaluation_periods  = 5
   treat_missing_data  = "breaching"
   alarm_actions       = [aws_sns_topic.alerts.arn]
 
-  dimensions = {
-    LoadBalancer = aws_lb.main.arn_suffix
-    TargetGroup  = aws_lb_target_group.api.arn_suffix
+  metric_query {
+    id          = "healthy"
+    expression  = "FILL(raw, 0)"
+    label       = "healthy hosts"
+    return_data = true
+  }
+
+  metric_query {
+    id = "raw"
+
+    metric {
+      namespace   = "AWS/ApplicationELB"
+      metric_name = "HealthyHostCount"
+      period      = 60
+      stat        = "Minimum"
+      dimensions = {
+        LoadBalancer = aws_lb.main.arn_suffix
+        TargetGroup  = aws_lb_target_group.api.arn_suffix
+      }
+    }
   }
 }
 
