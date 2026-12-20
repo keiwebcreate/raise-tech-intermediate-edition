@@ -2,7 +2,7 @@
 
 | 項目 | 内容 |
 |---|---|
-| 版 | 1.3 |
+| 版 | 1.4 |
 | 作成日 | 2026-11-08 |
 | 状態 | たたき台（ユーザーの確認待ち） |
 
@@ -66,7 +66,7 @@
 
 | もの | バージョン | 説明 |
 |---|---|---|
-| PostgreSQL | **18** | 開発は Docker の `postgres:18`、本番は RDS の PostgreSQL 18 |
+| PostgreSQL | **18** | 開発は Docker の `postgres:18`、本番は RDS の PostgreSQL 18（2026-12-20 に作った RDS は 18.3） |
 
 ### 2.4 インフラ・開発の道具
 
@@ -127,3 +127,4 @@
 | 1.1 | 2026-12-19 | AWS の構成の変更（infrastructure.md 0.7）に合わせ、AWS の行を S3＋CloudFront・ECS Fargate にし、Nginx の行を ECS Fargate・ECR に置きかえた（#70） |
 | 1.2 | 2026-12-20 | デプロイの準備（#72）のために Spring Boot Actuator と、コンテナの土台（`eclipse-temurin:25-jre-noble`）を追加 |
 | 1.3 | 2026-12-20 | Terraform とデプロイのスクリプト（#74）のために、Terraform 1.17.3・aws プロバイダー 6.75.0・random 3.9.1 に版を確定 |
+| 1.4 | 2026-12-20 | AWS で確かめた版：Terraform 1.17.3・aws プロバイダー 6.75.0・random 3.9.1・RDS PostgreSQL 18.3・Docker 29・AWS CLI 2.39.3（#78） |

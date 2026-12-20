@@ -2,9 +2,9 @@
 
 | 項目 | 内容 |
 |---|---|
-| 版 | 0.10 |
+| 版 | 0.11 |
 | 作成日 | 2026-11-08 |
-| 状態 | **現時点の案**（S3＋CloudFront・ECS Fargate・ALB。Terraform（`terraform/`）とデプロイのスクリプト（`deploy/`）は書いた（#74）。AWS への構築（apply）は未実施） |
+| 状態 | **現時点の案**（S3＋CloudFront・ECS Fargate・ALB。Terraform（`terraform/`）とデプロイのスクリプト（`deploy/`）は書いた（#74）。2026-12-20 に AWS（シドニー）に作って確かめ、`terraform destroy` で片付けた。手順と結果は [deployment.md](deployment.md)） |
 | リージョン | シドニー（ap-southeast-2）。**東京は使わない** |
 
 ---
@@ -108,11 +108,11 @@ flowchart LR
 | コンテナ | Spring Boot の1コンテナ。`backend/Dockerfile`（土台は `eclipse-temurin:25-jre-noble`＝Ubuntu 24.04・glibc。Alpine〈musl〉は WebP の部品が動かないので使わない）。root 以外のユーザー（UID 10001）で jar を実行する。jar はパソコンで作ってからイメージに入れる。CPU は x86_64（ユーザーの決定）。Nginx・Node.js は実行用コンテナに入れない |
 | ポート | 現在の `backend/src/main/resources/application.yml` に合わせて **8081** |
 | タスク数 | 常時1タスク。ECS サービスが異常なタスクを置き換える。更新時には一時的に新旧のタスクが重なる |
-| リソース | 1 vCPU・2 GiB を検証開始時の候補とする。画像処理を含む CPU・メモリ使用量を見て決める |
+| リソース | 1 vCPU・2 GiB（決定済み）。2026-12-20 の実測：メモリは最大 約 15%（約 300 MB）、CPU は起動時だけ 100%・ふだんは平均 約 8%、Spring Boot の起動は約 20 秒。余裕があるので、費用を下げたいときは 0.5 vCPU・1 GiB も候補（起動が遅くなる。未確認） |
 | ネットワーク | `awsvpc`。パブリックサブネットに配置し、`assign_public_ip` を有効にする。インターネットゲートウェイへの経路を用意し、ECR・Parameter Store・CloudWatch などへ外向き通信できるようにする。受信は ALB からだけ許可 |
 | 設定 | `DB_URL`・`DB_USERNAME`・`S3_BUCKET` などはタスク定義の環境変数。`SNS_DB_PASSWORD`・`SNS_JWT_SECRET` は Parameter Store を参照する `secrets` で注入する。DB 接続先は RDS の 5432 番 |
 | ログ | 既存の構造化 JSON ログを標準出力に出し、`awslogs` で CloudWatch Logs へ送る。EC2 用のログエージェントは使わない |
-| ヘルスチェック | **Spring Boot Actuator の readiness**（`/actuator/health/readiness`。DB につながるかも見る）を ALB が 8081 番で確認する（2026-12-20、ユーザーの決定。#72）。ログインなしで 200・`{"status":"UP"}` だけを返し、DB の名前などの中身は出さない。`health` 以外の Actuator は公開しない。`/api` の外なので、CloudFront からは届かない。手元の Docker で、200 と中身を出さないことを確かめた |
+| ヘルスチェック | **Spring Boot Actuator の readiness**（`/actuator/health/readiness`。DB につながるかも見る）を ALB が 8081 番で確認する（2026-12-20、ユーザーの決定。#72）。ログインなしで 200・`{"status":"UP"}` だけを返し、DB の名前などの中身は出さない。`health` 以外の Actuator は公開しない。`/api` の外なので、CloudFront からは届かない。手元の Docker で、200 と中身を出さないことを確かめた。AWS でも、ALB のターゲットが healthy になることを確かめた（2026-12-20） |
 | 更新 | 新しいイメージのタスク定義を登録し、ECS サービスを更新する。デプロイサーキットブレーカーと自動ロールバックを有効にし、起動猶予を設定する |
 
 - WebP のネイティブライブラリ（libwebp）がコンテナの OS・CPU アーキテクチャで動くことと、Java 25 の `--enable-native-access=ALL-UNNAMED` を実行時に渡すことを確認する
@@ -133,7 +133,7 @@ flowchart LR
 - フロントエンド用 S3 は OAC（CloudFront からのアクセスを許可する仕組み）を使い、その配信の ARN を条件に読み取りを許可する。API の Cookie は S3 へ転送しない
 - セキュリティヘッダーは CloudFront のレスポンスヘッダーポリシーと Spring Security で設定し、重複や矛盾がないようにする
 - 画像は1枚ずつ API に送る。現行の Spring Boot の上限はファイル 6MB・リクエスト 7MB、画像の業務上の上限は1枚5MB。動画は期限付き URL で S3 へ直接送るので、ALB・Spring Boot は通らない
-- 接続元 IP は、CloudFront が付ける **`CloudFront-Viewer-Address`**（「住所:ポート」）の「:」より前を使う（2026-12-20、ユーザーの決定。`ClientIpResolver`、設定 `app.client-ip.use-cloudfront-viewer-address` を本番だけオン）。API のオリジンリクエストポリシーでこのヘッダーを ALB へ渡す。利用者が付けた `X-Forwarded-For` の先頭は信じない。ヘッダーがない・形が違うときは `getRemoteAddr()`。このヘッダーを ALB へ渡すことは、AWS の管理ポリシー `Managed-AllViewerAndCloudFrontHeaders-2022-06` が `CloudFront-Viewer-Address` を含むことを `aws cloudfront get-origin-request-policy` で確かめた（2026-12-20）。**【デプロイで確かめる】** 偽の値を付けても、CloudFront に上書きされて本当の接続元が記録されること
+- 接続元 IP は、CloudFront が付ける **`CloudFront-Viewer-Address`**（「住所:ポート」）の「:」より前を使う（2026-12-20、ユーザーの決定。`ClientIpResolver`、設定 `app.client-ip.use-cloudfront-viewer-address` を本番だけオン）。API のオリジンリクエストポリシーでこのヘッダーを ALB へ渡す。利用者が付けた `X-Forwarded-For` の先頭は信じない。ヘッダーがない・形が違うときは `getRemoteAddr()`。このヘッダーを ALB へ渡すことは、AWS の管理ポリシー `Managed-AllViewerAndCloudFrontHeaders-2022-06` が `CloudFront-Viewer-Address` を含むことを `aws cloudfront get-origin-request-policy` で確かめた（2026-12-20）。**AWS で確かめた（2026-12-20）**：偽の `CloudFront-Viewer-Address`・`X-Forwarded-For` を付けても記録されず、本当の接続元（自分の公開 IP）が記録された。CloudFront は IPv6 の接続元も渡すので、`clientIp` に IPv6 が出ることがある
 - ALB が見るのは HTTP なので、`request.isSecure()` は false になる。これに左右されないよう、認証の Cookie と `XSRF-TOKEN` の Cookie の Secure は設定（`app.auth.cookie-secure`）で付ける
 - 認証 Cookie の `Secure` は有効にする。Cookie の Domain を ALB のドメインに固定せず、CloudFront の住所で認証・更新・ログアウトが動くことを確認する
 
@@ -167,7 +167,7 @@ flowchart LR
 
 ## 7. デプロイ手順（概要）
 
-詳しいコマンドと自動化の範囲は、AWS の講義・デプロイの作業で決める。AWS リソースは Terraform で作り、アプリのビルド・イメージ登録・S3 への配置は分けて実行する。
+詳しいコマンドと結果は [deployment.md](deployment.md)。AWS リソースは Terraform で作り、アプリのビルド・イメージ登録・S3 への配置は分けて実行する。
 
 1. VPC・サブネット・経路・セキュリティグループ、RDS、S3 の2バケット、ECR、IAM ロール、Parameter Store、ログの保存先を用意する
 2. バックエンドをビルド・コンテナ化し、ECR へ登録する。WebP 変換がコンテナ内で動くことを確認する
@@ -183,10 +183,10 @@ flowchart LR
 
 | 項目 | 選択肢 |
 |---|---|
-| Fargate・RDS の大きさ | 決定済み（2026-12-20、ユーザー）：Fargate は 1 vCPU・2 GiB（x86_64）、RDS は `db.t4g.micro`・20 GB gp3・Single-AZ。目安は全部で約 0.125 USD／時（約 3 USD／日）。実際の使われ方と費用は、AWS で動かして確かめる |
+| Fargate・RDS の大きさ | 決定済み（2026-12-20、ユーザー）：Fargate は 1 vCPU・2 GiB（x86_64）、RDS は `db.t4g.micro`・20 GB gp3・Single-AZ。目安は全部で約 0.125 USD／時（約 3 USD／日）。実際の使われ方は 4章。費用は、動かした時間 × 約 0.125 USD／時で見積もる（Cost Explorer の反映は翌日以降） |
 | ビルド・デプロイの実行場所 | 決定済み（2026-12-20、ユーザー）：パソコンから PowerShell 7 のスクリプト（`deploy/deploy-backend.ps1`・`deploy-frontend.ps1`）。GitHub Actions は使わない（組織の制限で OIDC が作れず、鍵を GitHub に置くことになるため）。サーバーの版は `terraform/image.auto.tfvars` の digest で決め、置き直しは `terraform apply`（毎回ユーザーが確かめてから） |
-| ヘルスチェック | 決定済み（4章）。数字は Terraform に書いた：ALB は 15 秒おき・時間切れ 5 秒・正常 2 回・異常 3 回、ECS の起動猶予は 120 秒、タスクの入れ替えを待つ時間 30 秒。デプロイで確かめて直す |
-| プロキシ経由の情報 | 接続元 IP の取り方は決定済み（5章）。CloudFront と ALB を経由する実環境で、偽のヘッダーが上書きされることと、Cookie・`X-XSRF-TOKEN` が ALB まで届くことを検証する |
+| ヘルスチェック | 決定済み（4章）。数字は Terraform に書いた：ALB は 15 秒おき・時間切れ 5 秒・正常 2 回・異常 3 回、ECS の起動猶予は 120 秒、タスクの入れ替えを待つ時間 30 秒。2026-12-20 に、この数字でタスクは約 1 分で healthy になった |
+| プロキシ経由の情報 | 接続元 IP の取り方は決定済み（5章）。確かめた（2026-12-20。deployment.md 8章）：偽のヘッダーは記録されず、Cookie・`X-XSRF-TOKEN` は ALB まで届いた。2つの別の接続元で別々に数えることは未確認 |
 | 可用性・スケール | 初期は常時1タスク・RDS Single-AZ。複数タスク化の際はログイン失敗回数の共有・定期処理の重複実行を検討する |
 | 動画の配信 | 今は S3 の期限付き URL から直接。見る人が増えて費用や速さが気になったら、S3 も CloudFront から配る |
 
@@ -234,3 +234,4 @@ flowchart LR
 | 0.8 | 2026-12-19 | 8.1 の関連文書（operations.md・incident-response.md など）を新しい構成に合わせて直したので、8.1 を「直した」に書きかえた（#70） |
 | 0.9 | 2026-12-20 | デプロイの準備（#72）で決めたことを書いた：ヘルスチェックは Actuator の readiness・接続元 IP は `CloudFront-Viewer-Address`・コンテナの土台と実行ユーザー・CPU は x86_64。`XSRF-TOKEN` の Cookie にも Secure を付ける |
 | 0.10 | 2026-12-20 | Terraform とデプロイのスクリプト（#74）を書いたので、Fargate・RDS の大きさ・デプロイの実行場所・ヘルスチェックの数字を決定済みにした。管理ポリシーが `CloudFront-Viewer-Address` を含むことを確かめた |
+| 0.11 | 2026-12-20 | AWS（シドニー）に作って確かめた（#78）：Fargate の実測・ヘルスチェック・接続元 IP（偽のヘッダーは記録されない）・ALB のセキュリティグループのルール数が収まったこと。確かめたあと destroy で片付けた。手順書は [deployment.md](deployment.md) |
