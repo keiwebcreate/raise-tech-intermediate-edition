@@ -123,7 +123,7 @@ PR を出したときと main に入ったときに、**GitHub Actions** が自�
 | リクエストの追跡 | API 1回ごとにリクエスト ID を振り、その間のログすべてと返事のヘッダー `X-Request-Id` に付ける。API ごとのアクセスログ（URL の形・番号・かかった時間・利用者の ID） | [ログ設計書](docs/logging.md) 3章・5章 |
 | ログの監視 | ERROR のログが出たら知らせる。WARN（ログインの失敗・盗まれた疑いのトークン）は使うたびに見る | [運用設計書](docs/operations.md) 2章 |
 | 運用の監視 | 大事な数か所だけをメールで知らせる（500 番台のエラー・サーバーが生きているか・ERROR のログ・DB の空き容量・費用）。CloudWatch アラーム＋SNS | [運用設計書](docs/operations.md) 2章 |
-| 費用 | 使わないときは `terraform destroy` で全部片付け、使うときに作り直す。AWS Budgets で見張る | [運用設計書](docs/operations.md) 4章 |
+| 費用 | 使わないときは `terraform destroy` で全部片付け、使うときに作り直す。AWS Budgets で見張る（動かしている間は約 3 USD／日） | [運用設計書](docs/operations.md) 4章 |
 | バックアップ・デプロイ | RDS の自動バックアップ（7日）と戻し方、1つ前の版に戻す手順、秘密の値の入れ替え | [運用設計書](docs/operations.md) 5〜8章 |
 | 障害対応 | 障害のときの流れ、よくある障害9つの「症状 → 見る場所 → 切り分け → 直し方 → 再発の防止」、記録の残し方 | [障害対応書](docs/incident-response.md) |
 
@@ -136,7 +136,8 @@ Intermediate_edition/
 ├── e2e/               # E2E テストと画面の速さ（Playwright）
 ├── .github/workflows/ # CI（GitHub Actions）。画面・サーバー・E2E の3つ
 ├── compose.yaml       # 開発用の PostgreSQL 18 と S3Mock（S3 の代わり）（Docker）
-├── terraform/         # インフラ構成（AWS / Terraform）※これから作る
+├── terraform/         # インフラ構成（AWS / Terraform）
+├── deploy/            # デプロイのスクリプト（PowerShell 7。パソコンから流す）
 ├── mockup/            # 動くモックアップ（HTML・CSS・JavaScript）。index.html をブラウザで開く
 ├── docs/              # 設計ドキュメント
 │   ├── requirements.md          # 要件定義書
@@ -158,6 +159,7 @@ Intermediate_edition/
 │   ├── logging.md               # ログ設計書
 │   ├── operations.md            # 運用設計書
 │   ├── incident-response.md     # 障害対応書
+│   ├── deployment.md            # デプロイ手順書（AWS に作る・消す）
 │   └── infrastructure.md        # インフラ構成
 └── README.md
 ```
@@ -185,3 +187,4 @@ Intermediate_edition/
 | 17 | [docs/incident-response.md](docs/incident-response.md) | 障害対応書（障害のときの流れ、よくある障害ごとの調べ方と直し方、記録の残し方） |
 | 18 | [docs/performance-testing.md](docs/performance-testing.md) | 性能テスト（Gatling。p95 の見方、シナリオと合格の目安、データの作り方、流し方、結果と実行計画） |
 | 19 | [docs/e2e-testing.md](docs/e2e-testing.md) | E2E テストと画面の速さ（Playwright。シナリオ、アクセシビリティ、6つのブラウザ、FCP・LCP・CLS の見方、流し方、結果と見つかった不具合） |
+| 20 | [docs/deployment.md](docs/deployment.md) | デプロイ手順書（AWS に作る・載せる・消す手順、確かめた結果、困ったとき。2026-12-20 に作って確かめた） |
