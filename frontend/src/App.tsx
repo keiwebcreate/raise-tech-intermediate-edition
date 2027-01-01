@@ -1,7 +1,7 @@
 import CssBaseline from '@mui/material/CssBaseline'
 import { ThemeProvider } from '@mui/material/styles'
 import type { ReactNode } from 'react'
-import { createBrowserRouter, Navigate, Route, RouterProvider, Routes } from 'react-router'
+import { createBrowserRouter, Route, RouterProvider, Routes } from 'react-router'
 import { AuthProvider } from './features/auth/AuthProvider.tsx'
 import { LoginPage } from './features/auth/LoginPage.tsx'
 import { GuestOnly, RequireAuth } from './features/auth/RouteGuards.tsx'
@@ -15,6 +15,7 @@ import { ProfilePage } from './features/profile/ProfilePage.tsx'
 import { SearchPage } from './features/search/SearchPage.tsx'
 import { TimelinePage } from './features/timeline/TimelinePage.tsx'
 import { AppLayout } from './layout/AppLayout.tsx'
+import { NotFoundPage } from './layout/NotFoundPage.tsx'
 import { NotificationProvider } from './shared/notification.tsx'
 import { theme } from './theme.ts'
 
@@ -115,8 +116,15 @@ function AppRoutes() {
             </Member>
           }
         />
-        {/* ない画面はホームへ（ログインしていなければ、さらに /login へ） */}
-        <Route path="*" element={<Navigate to="/" replace />} />
+        {/* S-09 ない URL（ログインしていなければ /login へ） */}
+        <Route
+          path="*"
+          element={
+            <Member>
+              <NotFoundPage />
+            </Member>
+          }
+        />
       </Routes>
     </AuthProvider>
   )

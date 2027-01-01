@@ -2,7 +2,7 @@
 
 | 項目 | 内容 |
 |---|---|
-| 版 | 0.7（2026-12-19） |
+| 版 | 0.8（2027-01-02） |
 | 関係する要件 | N-43（自動テスト）・N-11・N-12（性能。⑤・⑦）・N-01・N-02（画面の幅・ブラウザ。⑥）・[tech-stack.md](tech-stack.md) |
 
 ## 1. テストの種類と分担
@@ -55,6 +55,7 @@
 |---|---|
 | フック | `usePagedUsers`（20件ずつ・続き・重なり・失敗）・`useNewPostCount`（60秒ごと・タブが隠れている間・タブの切り替え）・`useMediaDraft`（画像・動画の選び方と送信） |
 | 部品 | `FollowButton`（＋ `FollowProvider`）・`LikeButton`・`ConfirmDialog`・`RequireAuth`／`GuestOnly`・`LoginPage`・`SignupPage`・`CommentComposer`・`PostComposer`・`PostCard`・`SearchPage` |
+| 画面の一覧 | `App`（ない URL → S-09・「ホームへ戻る」・ログインしていなければログイン画面） |
 
 - 画面全体（タイムライン・投稿の詳細・プロフィール・メニュー）は、ここ（Vitest）ではテストしていない。中の部品とフックをここでテストし、画面全体のつながりは ⑥ E2E テスト（[e2e-testing.md](e2e-testing.md)）で確かめる
 
@@ -153,3 +154,4 @@
 | 0.5 | 2026-12-19 | 性能テスト（#61。Gatling）を ⑤ として追加（1章の表・5章のコマンド）。中身は performance-testing.md |
 | 0.6 | 2026-12-19 | E2E テスト（#64。Playwright）を ⑥・⑦ として追加（1章の表・2.2・3.1・5章のコマンド）。「E2E は作らない」を改めた。中身は e2e-testing.md |
 | 0.7 | 2026-12-19 | CI（#66。GitHub Actions）を 6章として追加。3つのワークフロー・関係がないときに飛ばす仕組み・マージに必須のチェック・CI で流さないもの。1章の「毎回流す」に CI を足した |
+| 0.8 | 2027-01-02 | S-09（ない URL の画面。#82）のテスト `App.test.tsx` を 2.2 の表に足した |
