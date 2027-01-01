@@ -1,190 +1,347 @@
-# RaiseTechtimeline - SNSアプリ
+# RaiseTechtimeline
 
-X/Twitter 風のテキストベース SNS Web アプリケーション。
-RaiseTech 中級編の課題（学習目的）として、フロントエンド・バックエンド・データベースの3層構成で開発する。複数のユーザーが使う前提で設計する。
+学んだことや日々のできごとを、280文字までの短い言葉で残す、X（旧 Twitter）風の SNS アプリです。投稿・コメント・いいね・フォローができます。
 
-## 主な機能
+RaiseTech の中級編の課題として、要件定義から設計・実装・テスト・AWS へのデプロイまでを一通り行いました。
 
-- ユーザー登録・ログイン（JWT 認証）
-- テキスト投稿（280文字制限）・画像4枚まで、または動画1本の添付（AWS S3）
-- 投稿の編集・削除
-- タイムライン表示（すべて / フォロー中のタブ切り替え）
-- いいね・コメント（数の表示つき）。コメントへの返信・コメントへのいいね
-- ユーザープロフィール（アイコン・自己紹介）
-- フォロー / フォロワー機能（フォローバック・フォロー数とフォロワー数）
-- ユーザー検索（検索画面のほか、コメント・いいねした人の一覧からもフォローできる）
+**はじめに見てほしい所**
 
-### X/Twitter との差別化
-
-- インプレッション数（表示回数）を表示しない
-- リツイート（リポスト）機能を用意しない
-
-## 技術スタック
-
-| レイヤー | 主要技術 |
+| 知りたいこと | 見る場所 |
 |---|---|
-| フロントエンド | React 19 + TypeScript 7.0 + Vite 8 + Material UI 9 + axios（Node.js 24） |
-| バックエンド | Java 25 + Spring Boot 4.1 + Gradle + MyBatis + Flyway（認証は JWT・jjwt） |
-| データベース | PostgreSQL 18 |
-| インフラ | AWS（画面：S3 + CloudFront、API：ALB + ECS Fargate + RDS、画像・動画：S3）+ Terraform。シドニーリージョン |
+| どんなアプリか | [操作のようす](#操作のようす)（動く画像3本・約40秒） |
+| 何を考えて作ったか | [設計とセキュリティの工夫](#設計とセキュリティの工夫) |
+| 動くことをどう確かめたか | [テストと CI の結果](#テストと-ci-の結果)・[テストで見つけて直したこと](#テストで見つけて直したこと) |
+| 本番で動いたか | [AWS の構成と費用](#aws-の構成と費用) |
 
-詳細は [技術スタック](docs/tech-stack.md) を参照。
+**目次**
 
-## テスト
+- [アプリの狙い](#アプリの狙い)
+- [できること](#できること)
+- [操作のようす](#操作のようす)
+- [画面の一覧](#画面の一覧)
+- [技術スタックと選んだ理由](#技術スタックと選んだ理由)
+- [設計とセキュリティの工夫](#設計とセキュリティの工夫)
+- [テストと CI の結果](#テストと-ci-の結果)
+- [テストで見つけて直したこと](#テストで見つけて直したこと)
+- [AWS の構成と費用](#aws-の構成と費用)
+- [ログ・監視・運用](#ログ監視運用)
+- [設計書](#設計書)
+- [開発の進め方](#開発の進め方)
+- [手元で動かす](#手元で動かす)
+- [フォルダ構成](#フォルダ構成)
 
-本来のテスト駆動開発（コードより先にテストを書く）までは していないが、機能を作ったあとに **「TDD 風」** でテストを書いている。
+## アプリの狙い
 
-1. 実装は見ずに、**設計書（機能定義書・画面設計書）と、メソッドや部品の「外から見える形」だけ**からテストを書く
-2. 失敗（赤）したら、実装と設計書を見比べる。実装が設計書と違えばコードを直し、テストの思い込みならテストを直す
-3. 最初から通ったテストは、**わざと実装を壊して失敗することを確かめる**（何も確かめていないテストを残さない）
+「学んだことを、短い言葉で残していこう。」を合言葉にした、文章が中心の SNS です。複数の人が使う前提で、投稿を読むだけでなく、コメントやフォローで人とつながれるようにしました。
 
-このやり方で、ログインの延長が 500 になる・検索で記号を取りすぎる・動画の長さを読んでいる間に投稿できる、などの不具合が見つかり、直した（[テスト方針](docs/testing.md) 3.1）。
+X と似た使い心地にしつつ、課題の方針に沿って、次の2つは**あえて作っていません**。
 
-| 段 | 何を確かめるか | 道具 |
+- **インプレッション数（表示回数）**：何回見られたかを表示しません
+- **リツイート（リポスト）**：タイムラインに並ぶのは、本人が書いた投稿だけです
+
+## できること
+
+2027-01-02 時点で、次の機能を画面から使えます（機能 ID で29個）。新規登録・ログイン以外の画面は、ログインした人だけが見られます。
+
+| 機能 | 画面からできること |
+|---|---|
+| 認証 | 新規登録・ログイン・ログアウト |
+| 投稿 | 280文字までの投稿を書く・直す・消す。画像4枚まで、または動画1本（MP4・100MB・2分20秒まで）を付けられる。直した投稿には「編集済み」と出る |
+| タイムライン | 「すべて」と「フォロー中」の2つのタブ。20件ずつ、下までスクロールすると続きを読み込む。新しい投稿があると「新しい投稿 N件」と知らせる |
+| コメント | コメントする・返信する（返信への返信もできる）・消す |
+| いいね | 投稿・コメント・返信へのいいねと取り消し。いいねした人の一覧 |
+| プロフィール | 表示名・自己紹介・アイコンの編集。その人の投稿の一覧 |
+| フォロー | フォロー・解除・フォローバック。フォロー中とフォロワーの一覧 |
+| ユーザー検索 | ユーザー名・表示名の一部で探す。大文字と小文字、全角と半角は区別しない |
+
+AWS には 2026-12-20 に公開して動きを確かめ、そのあと費用を抑えるために消しました。**今は公開していません**（[本番デプロイの結果](#本番デプロイの結果)）。
+
+## 操作のようす
+
+画面に出てくる人物と投稿は、すべて架空の見本です。
+
+**画像を付けて投稿する**（約14秒）：「投稿する」 → 本文を書く → 画像を2枚付ける → タイムラインの先頭に出る
+
+<a href="docs/screenshots/demo-1-post.gif"><img src="docs/screenshots/demo-1-post.gif" width="800" alt="本文を書いて画像を2枚付け、投稿がタイムラインに出るまでの操作"></a>
+
+**いいねと返信をする**（約13秒）：投稿を開く → いいね → コメントに返信 → 返信が下に並ぶ
+
+<a href="docs/screenshots/demo-2-comment.gif"><img src="docs/screenshots/demo-2-comment.gif" width="800" alt="投稿の詳細でいいねを押し、コメントに返信するまでの操作"></a>
+
+**人を探してフォローする**（約14秒）：「あお」で検索 → プロフィール → フォローバック → 「フォロー中」タブに、その人の投稿が加わる
+
+<a href="docs/screenshots/demo-3-follow.gif"><img src="docs/screenshots/demo-3-follow.gif" width="800" alt="ユーザーを検索してフォローバックし、フォロー中のタブにその人の投稿が出るまでの操作"></a>
+
+## 画面の一覧
+
+8つの画面と、3つのモーダル（上に重なって開く小さな画面）です。PC は 1280×800、スマホは横幅 390px で撮りました。画像を押すと大きく表示します。
+
+<details>
+<summary><b>画面の写真17枚を見る（押すと開きます）</b></summary>
+
+### ログイン
+
+| 画面 | 画像 |
+|---|---|
+| **S-01 ログイン** | <a href="docs/screenshots/s01-login.png"><img src="docs/screenshots/s01-login.png" width="640" alt="ログイン画面。メールアドレスとパスワードの欄がある"></a> |
+| **S-02 新規登録** | <a href="docs/screenshots/s02-signup.png"><img src="docs/screenshots/s02-signup.png" width="640" alt="新規登録の画面。5つの入力欄がある"></a> |
+
+### 読む・書く
+
+| 画面 | 画像 |
+|---|---|
+| **S-03 タイムライン（すべて）** | <a href="docs/screenshots/s03-timeline-all.png"><img src="docs/screenshots/s03-timeline-all.png" width="640" alt="すべてのタブ。上に投稿の入力欄、下に画像の付いた投稿"></a> |
+| **S-03 タイムライン（フォロー中）** | <a href="docs/screenshots/s03-timeline-following.png"><img src="docs/screenshots/s03-timeline-following.png" width="640" alt="フォロー中のタブ。フォローしている3人の投稿が並ぶ"></a> |
+| **S-04 投稿の詳細（コメントと返信）** | <a href="docs/screenshots/s04-post-comments.png"><img src="docs/screenshots/s04-post-comments.png" width="640" alt="コメント2件と、字下げして並ぶ返信1件"></a> |
+| **S-04 投稿の詳細（動画）** | <a href="docs/screenshots/s04-post-video.png"><img src="docs/screenshots/s04-post-video.png" width="640" alt="動画の付いた投稿。再生のボタンがある"></a> |
+| **M-01 投稿** | <a href="docs/screenshots/m01-compose.png"><img src="docs/screenshots/m01-compose.png" width="640" alt="投稿のモーダル。本文と画像2枚、残りの文字数"></a> |
+| **M-03 確認** | <a href="docs/screenshots/m03-confirm.png"><img src="docs/screenshots/m03-confirm.png" width="640" alt="この投稿を削除しますか、という確認"></a> |
+
+### つながり
+
+| 画面 | 画像 |
+|---|---|
+| **S-05 プロフィール（自分）** | <a href="docs/screenshots/s05-profile-me.png"><img src="docs/screenshots/s05-profile-me.png" width="640" alt="自分のプロフィール。編集のボタンがある"></a> |
+| **S-05 プロフィール（ほかの人）** | <a href="docs/screenshots/s05-profile-other.png"><img src="docs/screenshots/s05-profile-other.png" width="640" alt="ほかの人のプロフィール。フォローされています、の表示とフォローバックのボタン"></a> |
+| **S-06 プロフィールの編集** | <a href="docs/screenshots/s06-profile-edit.png"><img src="docs/screenshots/s06-profile-edit.png" width="640" alt="アイコン、表示名、自己紹介の編集"></a> |
+| **S-07 フォロー・フォロワーの一覧** | <a href="docs/screenshots/s07-followers.png"><img src="docs/screenshots/s07-followers.png" width="640" alt="フォロワー4人の一覧"></a> |
+| **S-08 ユーザー検索** | <a href="docs/screenshots/s08-search.png"><img src="docs/screenshots/s08-search.png" width="640" alt="名前の一部で検索した結果4件"></a> |
+| **M-02 いいねしたユーザー** | <a href="docs/screenshots/m02-liked-users.png"><img src="docs/screenshots/m02-liked-users.png" width="640" alt="いいねしたユーザー3人の一覧"></a> |
+
+### スマホ
+
+| タイムライン | 投稿の詳細 | プロフィール |
 |---|---|---|
-| サーバーの単体テスト | Service の判断（本人の確認・重なり・文字数・失敗したときの片付け）。DB・S3 は「にせもの」 | JUnit・Mockito |
-| Mapper のテスト | MyBatis の SQL だけ（並び順・数え方・続きの読み方・本人の条件） | `@MybatisTest`・Testcontainers |
-| サーバーの結合テスト | API を呼んで DB まで通す（認証・CSRF・エラーの形・N+1 にしないこと〈SQL の回数を数える〉・ログ） | `@SpringBootTest`・MockMvc・Testcontainers |
-| 画面のテスト | 関数・フック・部品（押したら表示がどう変わるか・入力の確かめ・エラーの文言。日本語の変換中も） | Vitest・React Testing Library・jsdom |
+| <a href="docs/screenshots/sp-timeline.png"><img src="docs/screenshots/sp-timeline.png" width="240" alt="スマホのタイムライン。下にメニュー、右下に投稿のボタン"></a> | <a href="docs/screenshots/sp-post.png"><img src="docs/screenshots/sp-post.png" width="240" alt="スマホの投稿の詳細"></a> | <a href="docs/screenshots/sp-profile.png"><img src="docs/screenshots/sp-profile.png" width="240" alt="スマホのプロフィール"></a> |
 
-- テスト用の DB は、H2（メモリの DB）ではなく **Testcontainers で本物の PostgreSQL 18** を動かす（本番の RDS と同じ。テストだけ通って本番で壊れることを防ぐ）
-- カバレッジ（テストで通った行の割合）は測るが、目標の数字は決めない（ロジックのある場所に集中する）。2026-11-21 時点：サーバー 行 93%・分かれ道 87%（JaCoCo）、画面の部品・フックは 行 84〜100%（Vitest）
-- 画面全体のつながりは、下の **E2E テスト**（Playwright）で確かめる
-- 2026-12-19 時点でサーバー 300 件・画面 192 件・E2E のシナリオ 30 件
+画面設計書の S-09（「ページが見つかりません」の画面）は、まだ作っていません。今は、ない URL を開くとタイムラインに移ります。
 
-| 場所 | コマンド |
+</details>
+
+## 技術スタックと選んだ理由
+
+| 分類 | 技術 |
 |---|---|
-| サーバー（`backend/`） | `.\gradlew.bat check`（テスト・カバレッジ・Checkstyle・SpotBugs） |
-| 画面（`frontend/`） | `npm test`・`npm run test:coverage`・`npm run lint`・`npm run build` |
+| 画面 | React 19.3・TypeScript 7.0・Vite 8.3・Material UI 9.5・React Router 8.5・axios 1.21 |
+| サーバー | Java 25・Spring Boot 4.1・Spring Security・MyBatis・Flyway・jjwt 0.13 |
+| DB | PostgreSQL 18 |
+| 開発環境 | Docker（PostgreSQL・S3 の代わりの S3Mock 5.2）・Node.js 24・Gradle 9.8 |
+| CI | GitHub Actions |
+| 本番 | AWS シドニー：CloudFront・S3・ALB・ECS Fargate・RDS（Terraform 1.17 で作る） |
 
-詳細は [テスト方針](docs/testing.md) を参照。
+テストと品質チェックの道具：
 
-### CI（GitHub Actions）
+| 対象 | テスト | 書き方・安全の検査 |
+|---|---|---|
+| サーバー | JUnit・Mockito・Testcontainers・JaCoCo（カバレッジ） | Checkstyle・SpotBugs |
+| 画面 | Vitest 5.1・React Testing Library 16.3・jsdom 31.0 | oxlint・Prettier・TypeScript の型チェック |
+| E2E | Playwright 1.66・axe-core（アクセシビリティ） | Prettier・TypeScript の型チェック |
+| 性能 | Gatling 3.17 | |
+| AWS の構成 | | `terraform validate`・Trivy（設定の弱い所） |
 
-PR を出したときと main に入ったときに、**GitHub Actions** が自動でテストを流す。3つとも成功しないと main にマージできない。
+React・Spring Boot・PostgreSQL・AWS は、課題の指定です。その中で、**講義の例と違うものを選んだ所**は次のとおりです。
 
-| ワークフロー | 流すもの |
+| 分類 | 講義の例 | 選んだもの | 理由 |
+|---|---|---|---|
+| ログインの証明書（JWT）の置き場所 | `Authorization` ヘッダー | HttpOnly の Cookie＋CSRF 対策 | 画面の JavaScript から読めないので、悪いスクリプトが入り込んでも盗まれにくい |
+| DB の読み書き | jOOQ | MyBatis | SQL をそのまま XML に書く道具なので、流れる SQL をファイルで読んで確かめられる |
+| テスト用の DB | H2（メモリの DB） | Testcontainers で本物の PostgreSQL 18 | 本番と同じ DB なので、「テストだけ通って本番で壊れる」ことを防げる |
+
+細かい版は [技術スタック](docs/tech-stack.md) にあります。
+
+## 設計とセキュリティの工夫
+
+1. **盗まれたログインを止める**：アクセストークンは15分、リフレッシュトークンは7日で切れます。リフレッシュトークンは使うたびに新しくし、使い終わったものがもう一度使われたら「盗まれた」とみなして、その人のものを全部取り消します。DB にはハッシュだけを保存します（[認証機能 7章](docs/features/authentication.md)）
+2. **送られたファイルを信じない**：名前ではなく中身を見て、画像・動画かを確かめます。画像は作り直して WebP で保存し、撮影場所などの情報を消します（[投稿機能](docs/features/post.md)）
+3. **大きい動画でサーバーを詰まらせない**：最大100MBの動画は、期限付きの URL を使ってブラウザから S3 へ直接送ります。送られたあとに、サーバーが形式・大きさ・長さを確かめます（[投稿機能](docs/features/post.md)）
+4. **二重のいいね・フォローを DB で防ぐ**：「先に調べてから入れる」だけでは、同時に押されたときに2件入ることがあります。DB の一意制約と `ON CONFLICT DO NOTHING` で、何度押しても1件になります（[DB 設計書](docs/database-design.md)）
+5. **他人の投稿は操作できない**：編集と削除は「ID ＋ 本人」の条件の SQL で探します。他人のものは「ない（404）」と同じ返事にします
+6. **パスワードの総当たりを止める**：同じ接続元からの失敗は、15分に10回までです。CloudFront の後ろでも本当の接続元を見分けられるようにし、**偽の IP アドレスをヘッダーに付けてもだまされない**ことを AWS で確かめました（[デプロイ手順書 8章](docs/deployment.md#8-確かめた結果2026-12-20)）
+7. **N+1 問題を見張る**：一覧で1件ずつ SQL が走らないように、テストで SQL の回数を数えています（[テスト方針](docs/testing.md)）
+
+## テストと CI の結果
+
+2027-01-02 に、手元で全部を流し直した値です。
+
+| 種類 | 件数と結果 | 確かめること |
+|---|---|---|
+| サーバー（JUnit） | 312件・失敗0 | 判断の単体テスト、SQL のテスト、API から DB まで通す結合テスト |
+| 画面（Vitest） | 192件・失敗0 | 関数・フック・部品。日本語の変換中の動きも |
+| E2E（Playwright） | 42件 × 6ブラウザ ＝ 252件・失敗0 | 操作の流れ30件、アクセシビリティ（WCAG 2.1 AA）6件、横幅 320px のはみ出し6件 |
+
+- **6つのブラウザ**：Chrome・Edge・Firefox・WebKit（Safari の中身）と、試験用のスマホの Chrome・Safari。本物のスマホでは、まだ確かめていません
+- **カバレッジ（テストで通った行の割合）**：サーバーは行 93%・分かれ道 87%です。画面は全体で行 48%（2026-11-21）で、テストを書いた部品とフックに限ると 84〜100% です。画面全体のつながりは、E2E テストで確かめています
+- **CI**：PR を出すと GitHub Actions が `frontend`・`backend`・`e2e` の3つを流し、**全部成功しないと `main` に入りません**。E2E は、CI では Chrome だけで流します。関係のないファイルだけの変更なら、テストを飛ばして合格にします
+
+### 速さ
+
+2026-12-19 に、投稿1万件を入れた手元の PC で測った値です。AWS では測っていません（費用のため）。サーバーと DB が同じ PC にあるので、本番では通信のぶん遅くなります。
+
+| 測ったこと | 目安 | 結果 |
+|---|---|---|
+| タイムラインの API（10人が同時に使う） | 1秒以内 | 100回のうち95回が 14ミリ秒以内（p95）・失敗0 |
+| 同じ API（100人まで増やす） | 限界を見る | 13ミリ秒以内（p95）・失敗0。限界は見つからなかった |
+| タイムラインを開いて、最初の20件が出るまで | 1秒以内 | 252ミリ秒 |
+
+SQL の実行計画も調べ、**データが増えると遅くなる所を4つ見つけて、直し方の案を残しました**（[性能テスト 7章](docs/performance-testing.md#7-分かったこと)）。今の量では数ミリ秒なので、直していません。
+
+## テストで見つけて直したこと
+
+| 見つけた方法 | 不具合 | 直し方 |
+|---|---|---|
+| E2E（横幅 320px） | ログイン画面が横にはみ出していた | スマホの幅のときだけ、見出しの文字を小さくした |
+| E2E（Firefox） | 検索の言葉が消えることがあった | 変換が終わったときに、欄の言葉を取り込むようにした |
+| サーバーの単体テスト | ログインの延長で、本人が見つからないとサーバーのエラー（500）になった | 設計書どおり、ログインし直しを求める返事（401）にした |
+| 画面の部品のテスト | 動画の長さを調べている間に「投稿する」を押せて、動画なしで投稿できた | 調べ終わるまで、送れないようにした |
+| AWS での確認 | サーバーを0台にしても、アラームが鳴らなかった | データが来ないときを0台と数えるようにし、約7分半で鳴ることを確かめた |
+
+ほかの例は [テスト方針 3.1](docs/testing.md#31-49-で見つかったこと) と [E2E テスト 8章](docs/e2e-testing.md#8-分かったこと) にあります。
+
+## AWS の構成と費用
+
+構成は [`terraform/`](terraform/) にコードで書いています。2026-12-20 に実際に作って動きを確かめ、`terraform destroy` で全部消しました。**今は AWS で動いていません。**
+
+```mermaid
+flowchart LR
+  U[ブラウザ] -->|HTTPS| CF[CloudFront]
+  CF -->|画面| WEB[(S3<br>React)]
+  CF -->|/api/*| ALB[ALB]
+  ALB --> APP[ECS Fargate<br>Spring Boot]
+  APP --> RDS[(RDS PostgreSQL)]
+  APP --> FILES[(S3<br>画像・動画)]
+  U -.->|動画の送信・画像の表示<br>期限付き URL| FILES
+```
+
+- **外からの入口は CloudFront だけ**：ALB・サーバー・DB を直接開こうとしても届きません
+- **秘密の値は誰も見ない**：DB のパスワードと JWT の鍵は Terraform がその場で作り、Parameter Store に書き込むだけです
+- **費用**：動かしている間は約 0.125 USD／時（約 3 USD／日）の見積もりです。使うときだけ作り、終わったら消します。NAT Gateway は使いません
+
+### 本番デプロイの結果
+
+2026-12-20 に、作る → 確かめる → 消すまでを1回行いました。
+
+| 項目 | 結果 |
 |---|---|
-| CI 画面（`frontend`） | lint・整形のチェック・型チェックとビルド・Vitest |
-| CI サーバー（`backend`） | `./gradlew check`（テスト・Checkstyle・SpotBugs。DB は Testcontainers の PostgreSQL 18） |
-| CI E2E（`e2e`） | Chrome で E2E のシナリオ・アクセシビリティ・320px（DB と S3Mock はサービスコンテナ） |
+| 作る | AWS の部品63個（サーバー以外60個 → サーバー3個の2段階） |
+| ログイン・投稿・いいね・コメント | 動いた。ログインの Cookie に Secure が付くことも確かめた |
+| 画像・動画 | 画像は WebP に変わった。動画はブラウザから S3 へ直接送れた |
+| 直接のアクセス | ALB とサーバーは時間切れで届かない。DB は外に公開しない設定 |
+| サーバーの負荷 | メモリーは最大 約15%。CPU はふだん平均 約8%（起動のときだけ100%） |
+| 消す | 63個すべて削除。約5分。消し忘れがないことも確かめた |
+| 動いていた時間と費用 | 約1時間5分。計算で約 0.14 USD 以下（請求額ではない） |
 
-- 変わったファイルを見て、関係がなければテストを飛ばす（例：文書だけの PR では、すぐに合格で終わる）
-- 性能テスト（Gatling・画面の速さ）と6つのブラウザは CI では流さず、手元で好きなときに流す
+**まだ確かめていないことと、今の構成の限り**
 
-詳細は [テスト方針](docs/testing.md) 6章を参照。
+- 2つの別の接続元から、ログインの失敗が別々に数えられること（接続元が正しく記録されることまでは確認）
+- 画像の URL が、期限の1時間より前に切れる場合があるか
+- CloudFront → ALB の間は HTTP です（独自ドメインを使わないため）。ALB は、CloudFront だけが知っている合言葉の付いた通信だけを通します
+- サーバーは1台、DB も1か所なので、障害のときに止まらない構成ではありません
 
-### 性能テスト（好きなときに流す）
-
-上のテストとは別に、**Gatling** で性能テスト（パフォーマンステスト）を用意している。数分かかり、サーバーと DB を起動してデータを入れてから流すので、`check` では流れず、必要なとき（SQL・索引を変えたとき、デプロイの前など）に手で流す。
-
-- 要件「同時に10人ほど」（N-11）・「投稿1万件でも、タイムラインの最初の20件がおおむね1秒以内」（N-12）を、**p95**（100回のうち95回はこれより速い）で確かめる。合格の目安を満たさないと失敗で終わる
-- ① 基準（1人）② 負荷（10人）③ ストレス（10 → 100人に増やして限界を見る）の3つと、遅くなりそうな SQL の実行計画（EXPLAIN）
-- データは開発用とは別の DB（`sns_app_perf`）に入れる（利用者100人・投稿1万件・いいね3万件など）
-- 手元のテスト環境でだけ流す。AWS では流さない（費用がかかるため。学習の一環として手元で行う）
-- 2026-12-19 の手元での結果：10人でもタイムラインの p95 は数十ミリ秒（目安の1秒より十分に速い）
-
-| コマンド（`backend/`） | すること |
-|---|---|
-| `.\gradlew.bat createPerfDb` | 性能テストの DB を作る（最初の1回） |
-| `.\gradlew.bat bootRun --args="--spring.profiles.active=perf"` | サーバーを性能テストの設定で起動 |
-| `.\gradlew.bat seedPerfData`・`cleanPerfData` | データを入れる・消す |
-| `.\gradlew.bat perfTest`・`perfTestStress` | ① 基準 → ② 負荷・③ ストレス |
-
-詳細は [性能テスト](docs/performance-testing.md) を参照。
-
-### E2E テストと画面の速さ（好きなときに流す）
-
-**Playwright** で本物のブラウザを動かし、利用者の一連の動き（新規登録・投稿・コメント・いいね・フォロー・プロフィール・タイムライン・検索）を画面から通しで確かめる。サーバーと画面を起動して流すので、`check` では流れず、必要なとき（画面やサーバーの作りを変えたとき、デプロイの前など）に手で流す。CI では Chrome のシナリオ・アクセシビリティ・320px が毎回流れる。
-
-- シナリオ30件に加え、**アクセシビリティ**（axe-core で WCAG 2.1 AA）と**横幅 320px** でのはみ出しも確かめる
-- 要件のブラウザ6つ（Chrome・Edge・Firefox・Safari の中身〈WebKit〉・iPhone と Android のまね）で流せる
-- **画面の速さ**（Chrome）：FCP・LCP・CLS・DOMContentLoaded（ページの読み込み）と、押してから画面に出るまで（いいね < 0.3秒など）
-- データは開発用とは別の DB（`sns_app_e2e`）に入れ、終わったら消す
-- 2026-12-19 の手元での結果：6つのブラウザで 252 件すべて通過・アクセシビリティの違反なし・画面の速さはすべて目安の中。途中で、ログイン画面が 320px ではみ出す不具合と、Firefox で検索の言葉が消える不具合が見つかり、直した
-
-| コマンド（`e2e/`） | すること |
-|---|---|
-| `npm run db:create` | E2E の DB を作る（最初の1回。先に `docker compose up -d`） |
-| `npm test` | Chrome でシナリオ（サーバーと画面は自動で起動する） |
-| `npm run test:all` | 6つのブラウザで、シナリオ・アクセシビリティ・320px |
-| `npm run test:perf`・`test:a11y` | 画面の速さ・アクセシビリティ |
-| `npm run report` | HTML の報告を開く |
-
-詳細は [E2E テスト](docs/e2e-testing.md) を参照。
+手順と詳しい結果は [デプロイ手順書](docs/deployment.md)、構成の全体は [インフラ構成](docs/infrastructure.md#2-アーキテクチャ図) にあります。
 
 ## ログ・監視・運用
 
-本番（AWS）で起きたことを後から調べられ、障害に気づいて直せるように、ログ・監視・運用・障害対応の決まりを文書にしている。運用と障害対応はデプロイの前のたたき台で、デプロイのときに確かめて直す。
+本番で起きたことを後から調べて直せるように、決まりを文書にしています。
 
 | 何を | どうしているか | 文書 |
 |---|---|---|
-| ログ | サーバーのログを1行ずつ **JSON（ECS の形）** で出す（構造化ログ）。CloudWatch Logs で項目ごとに絞り込める。パスワード・トークン・メールアドレスは出さない | [ログ設計書](docs/logging.md) |
-| リクエストの追跡 | API 1回ごとにリクエスト ID を振り、その間のログすべてと返事のヘッダー `X-Request-Id` に付ける。API ごとのアクセスログ（URL の形・番号・かかった時間・利用者の ID） | [ログ設計書](docs/logging.md) 3章・5章 |
-| ログの監視 | ERROR のログが出たら知らせる。WARN（ログインの失敗・盗まれた疑いのトークン）は使うたびに見る | [運用設計書](docs/operations.md) 2章 |
-| 運用の監視 | 大事な数か所だけをメールで知らせる（500 番台のエラー・サーバーが生きているか・ERROR のログ・DB の空き容量・費用）。CloudWatch アラーム＋SNS | [運用設計書](docs/operations.md) 2章 |
-| 費用 | 使わないときは `terraform destroy` で全部片付け、使うときに作り直す。AWS Budgets で見張る（動かしている間は約 3 USD／日） | [運用設計書](docs/operations.md) 4章 |
-| バックアップ・デプロイ | RDS の自動バックアップ（7日）と戻し方、1つ前の版に戻す手順、秘密の値の入れ替え | [運用設計書](docs/operations.md) 5〜8章 |
-| 障害対応 | 障害のときの流れ、よくある障害9つの「症状 → 見る場所 → 切り分け → 直し方 → 再発の防止」、記録の残し方 | [障害対応書](docs/incident-response.md) |
+| ログ | 1行ずつ JSON で出し、項目ごとに探せる。API 1回ごとに同じ番号を付け、その間のログをまとめて追える。パスワード・トークン・メールアドレスは出さない | [ログ設計書](docs/logging.md) |
+| 監視 | サーバーのエラー・サーバーが生きているか・ERROR のログ・DB の空き容量の4つを、メールで知らせる | [運用設計書](docs/operations.md) |
+| 障害対応 | よくある障害9つの「症状 → 見る場所 → 直し方 → 再発の防止」 | [障害対応書](docs/incident-response.md) |
 
-## プロジェクト構成
+## 設計書
 
-```
-Intermediate_edition/
-├── frontend/          # フロントエンド（React + Vite）
-├── backend/           # バックエンド（Spring Boot）。src/gatling/ は性能テスト（Gatling）
-├── e2e/               # E2E テストと画面の速さ（Playwright）
-├── .github/workflows/ # CI（GitHub Actions）。画面・サーバー・E2E の3つ
-├── compose.yaml       # 開発用の PostgreSQL 18 と S3Mock（S3 の代わり）（Docker）
-├── terraform/         # インフラ構成（AWS / Terraform）
-├── deploy/            # デプロイのスクリプト（PowerShell 7。パソコンから流す）
-├── mockup/            # 動くモックアップ（HTML・CSS・JavaScript）。index.html をブラウザで開く
-├── docs/              # 設計ドキュメント
-│   ├── requirements.md          # 要件定義書
-│   ├── features.md              # 機能一覧・ユースケース
-│   ├── features/                # 機能定義書
-│   │   ├── authentication.md    # 認証機能
-│   │   ├── post.md              # 投稿機能
-│   │   ├── timeline.md          # タイムライン機能
-│   │   ├── comment.md           # コメント機能
-│   │   ├── like.md              # いいね機能
-│   │   ├── profile.md           # プロフィール・フォロー機能
-│   │   └── user-search.md       # ユーザー検索機能
-│   ├── screen-design.md         # 画面設計書
-│   ├── database-design.md       # データベース設計書
-│   ├── tech-stack.md            # 技術スタック
-│   ├── testing.md               # テスト方針
-│   ├── performance-testing.md   # 性能テスト
-│   ├── e2e-testing.md           # E2E テストと画面の速さ
-│   ├── logging.md               # ログ設計書
-│   ├── operations.md            # 運用設計書
-│   ├── incident-response.md     # 障害対応書
-│   ├── deployment.md            # デプロイ手順書（AWS に作る・消す）
-│   └── infrastructure.md        # インフラ構成
-└── README.md
+| 見たいもの | 文書 |
+|---|---|
+| 何を作るか・非機能の要件 | [要件定義書](docs/requirements.md) |
+| 機能の一覧と使い方の流れ | [機能一覧](docs/features.md) |
+| 機能ごとの決まりと API | [認証](docs/features/authentication.md)・[投稿](docs/features/post.md)・[タイムライン](docs/features/timeline.md)・[コメント](docs/features/comment.md)・[いいね](docs/features/like.md)・[プロフィールとフォロー](docs/features/profile.md)・[ユーザー検索](docs/features/user-search.md) |
+| 画面と画面遷移 | [画面設計書](docs/screen-design.md#2-画面の移り変わり)・[動くモックアップ](mockup/)（手元に取得して `index.html` を開きます） |
+| テーブルと ER 図 | [DB 設計書の ER 図](docs/database-design.md#2-er-図)（8テーブル） |
+| 使う技術と版 | [技術スタック](docs/tech-stack.md) |
+| テスト | [テスト方針](docs/testing.md)・[E2E テストと画面の速さ](docs/e2e-testing.md)・[性能テスト](docs/performance-testing.md) |
+| AWS の構成とデプロイ | [インフラ構成](docs/infrastructure.md)・[デプロイ手順書](docs/deployment.md) |
+| ログ・運用・障害対応 | [ログ設計書](docs/logging.md)・[運用設計書](docs/operations.md)・[障害対応書](docs/incident-response.md) |
+
+API の仕様書は、開発中に Swagger UI（`http://localhost:8081/swagger-ui.html`）で見られます。本番では出しません。
+
+## 開発の進め方
+
+- **設計書から作る**：要件定義 → 基本設計 → 詳細設計 → 環境構築 → 実装とテスト → デプロイの順に進めました
+- **テストは「TDD 風」**：先にテストを書く本来の TDD ではなく、機能を作ったあとにテストを書きました。ただし、実装は見ずに**設計書だけからテストを書き**、失敗したら設計書と見比べます。最初から通ったテストは、わざと実装を壊して、失敗することを確かめます
+- **イシュー → ブランチ → PR**：`main` には直接 push せず、Squash and merge で取り込みます
+- 開発には AI（Claude Code）を使っています
+
+## 手元で動かす
+
+必要なもの：Docker Desktop・Java 25・Node.js 24・Git・PowerShell 7。リポジトリのいちばん上から始めます。
+
+### 1. 秘密の値を環境変数に入れる
+
+パスワードと鍵はファイルに書かず、環境変数から読みます（そのターミナルの中だけ有効です）。
+
+```powershell
+# DB のパスワード（好きな値）
+$env:SNS_DB_PASSWORD = '好きなパスワード'
+# JWT の鍵（ランダムに作る）
+$env:SNS_JWT_SECRET = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(48))
 ```
 
-## ドキュメント
+**`SNS_DB_PASSWORD` は、2回目からも同じ値を入れてください。** DB のパスワードは、最初に起動したときの値で決まります。
 
-| No | ファイル | 内容 |
-|---|---|---|
-| 1 | [docs/requirements.md](docs/requirements.md) | 要件定義書（概要・非機能要件・制約・対象外） |
-| 2 | [docs/features.md](docs/features.md) | 機能一覧（表）とユースケース |
-| 3 | [docs/features/authentication.md](docs/features/authentication.md) | 機能定義書：新規登録・ログイン・ログアウト |
-| 4 | [docs/features/timeline.md](docs/features/timeline.md) | 機能定義書：タイムライン（すべて・フォロー中） |
-| 5 | [docs/features/post.md](docs/features/post.md) | 機能定義書：投稿（作成・編集・削除・画像・動画） |
-| 6 | [docs/features/comment.md](docs/features/comment.md) | 機能定義書：コメント（返信を含む） |
-| 7 | [docs/features/like.md](docs/features/like.md) | 機能定義書：いいね（投稿・コメント） |
-| 8 | [docs/features/profile.md](docs/features/profile.md) | 機能定義書：プロフィール・フォロー |
-| 9 | [docs/features/user-search.md](docs/features/user-search.md) | 機能定義書：ユーザー検索 |
-| 10 | [docs/screen-design.md](docs/screen-design.md) | 画面設計書（画面一覧・ワイヤーフレーム・画面遷移図） |
-| 11 | [docs/database-design.md](docs/database-design.md) | データベース設計書（ER 図・テーブル定義） |
-| 12 | [docs/tech-stack.md](docs/tech-stack.md) | 技術スタック |
-| 13 | [docs/infrastructure.md](docs/infrastructure.md) | インフラ構成（AWS） |
-| 14 | [docs/testing.md](docs/testing.md) | テスト方針（単体・結合・画面のテストの分担、TDD 風の進め方、カバレッジ） |
-| 15 | [docs/logging.md](docs/logging.md) | ログ設計書（構造化ログ〈JSON・ECS〉、重さの決まり、出すもの・出さないもの、CloudWatch での見方） |
-| 16 | [docs/operations.md](docs/operations.md) | 運用設計書（監視と知らせ、費用と片付け、バックアップと戻し方、定期の作業、デプロイと戻し方、秘密の値の入れ替え） |
-| 17 | [docs/incident-response.md](docs/incident-response.md) | 障害対応書（障害のときの流れ、よくある障害ごとの調べ方と直し方、記録の残し方） |
-| 18 | [docs/performance-testing.md](docs/performance-testing.md) | 性能テスト（Gatling。p95 の見方、シナリオと合格の目安、データの作り方、流し方、結果と実行計画） |
-| 19 | [docs/e2e-testing.md](docs/e2e-testing.md) | E2E テストと画面の速さ（Playwright。シナリオ、アクセシビリティ、6つのブラウザ、FCP・LCP・CLS の見方、流し方、結果と見つかった不具合） |
-| 20 | [docs/deployment.md](docs/deployment.md) | デプロイ手順書（AWS に作る・載せる・消す手順、確かめた結果、困ったとき。2026-12-20 に作って確かめた） |
+### 2. DB とサーバーを起動する
+
+```powershell
+docker compose up -d
+cd backend
+.\gradlew.bat bootRun
+```
+
+テーブルは自動で作られます。ログに `Started RaiseTechtimelineApplication` が出たら起動しています。macOS・Linux では `./gradlew bootRun` です。
+
+### 3. 画面を起動する
+
+別のターミナルで、リポジトリのいちばん上から流します。
+
+```powershell
+cd frontend
+npm ci
+npm run dev
+```
+
+`http://localhost:5174` を開き、「新規登録」から始めます（メールは届かないので、`test@example.com` のような架空のもので構いません）。
+
+| ポート | 使うもの |
+|---|---|
+| 5174 | 画面（Vite） |
+| 8081 | API（Spring Boot） |
+| 5433 | PostgreSQL |
+| 9090 | S3 の代わり（S3Mock） |
+
+### テストを流す
+
+| 対象 | コマンド |
+|---|---|
+| サーバー（テスト・書き方の検査をまとめて） | `backend/` で `.\gradlew.bat check`（Docker を起動しておく） |
+| 画面 | `frontend/` で `npm run lint`・`npm test`・`npm run build` |
+| E2E（Chrome） | `e2e/` で `npm ci` → `npx playwright install chromium` → `npm run db:create`（最初の1回） → `npm test` |
+| E2E（6ブラウザ） | `e2e/` で `npx playwright install` → `npm run test:all` |
+| 性能 | [性能テスト 5章](docs/performance-testing.md#5-流し方) |
+
+E2E は、先に `docker compose up -d` を流し、`frontend/` で `npm ci` を済ませておきます。サーバーと画面は自動で起動するので、**手で起動したものは止めてから**、手順1の環境変数を入れたターミナルで流します。
+
+終わるときは、サーバーと画面を Ctrl+C で止め、`docker compose stop` を流します。
+
+## フォルダ構成
+
+| 場所 | 中身 |
+|---|---|
+| `frontend/` | React（画面） |
+| `backend/` | Spring Boot（API）。`src/gatling/` は性能テスト |
+| `e2e/` | E2E テストと画面の速さ（Playwright） |
+| `terraform/` | AWS の構成（Terraform） |
+| `deploy/` | デプロイ用の PowerShell スクリプト |
+| `docs/` | 設計書・画面の画像 |
+| `mockup/` | 設計のときに作った、動くモックアップ |
+| `compose.yaml` | 開発用のコンテナ |
+| `.github/workflows/` | CI |
