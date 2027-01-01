@@ -74,10 +74,10 @@ AWS には 2026-12-20 に公開して動きを確かめ、そのあと費用を�
 
 ## 画面の一覧
 
-8つの画面と、3つのモーダル（上に重なって開く小さな画面）です。PC は 1280×800、スマホは横幅 390px で撮りました。画像を押すと大きく表示します。
+9つの画面と、3つのモーダル（上に重なって開く小さな画面）です。PC は 1280×800、スマホは横幅 390px で撮りました。画像を押すと大きく表示します。
 
 <details>
-<summary><b>画面の写真17枚を見る（押すと開きます）</b></summary>
+<summary><b>画面の写真18枚を見る（押すと開きます）</b></summary>
 
 ### ログイン
 
@@ -106,6 +106,7 @@ AWS には 2026-12-20 に公開して動きを確かめ、そのあと費用を�
 | **S-06 プロフィールの編集** | <a href="docs/screenshots/s06-profile-edit.png"><img src="docs/screenshots/s06-profile-edit.png" width="640" alt="アイコン、表示名、自己紹介の編集"></a> |
 | **S-07 フォロー・フォロワーの一覧** | <a href="docs/screenshots/s07-followers.png"><img src="docs/screenshots/s07-followers.png" width="640" alt="フォロワー4人の一覧"></a> |
 | **S-08 ユーザー検索** | <a href="docs/screenshots/s08-search.png"><img src="docs/screenshots/s08-search.png" width="640" alt="名前の一部で検索した結果4件"></a> |
+| **S-09 ページが見つからない** | <a href="docs/screenshots/s09-not-found.png"><img src="docs/screenshots/s09-not-found.png" width="640" alt="ない URL を開いたときの画面。ホームへ戻るボタンがある"></a> |
 | **M-02 いいねしたユーザー** | <a href="docs/screenshots/m02-liked-users.png"><img src="docs/screenshots/m02-liked-users.png" width="640" alt="いいねしたユーザー3人の一覧"></a> |
 
 ### スマホ
@@ -113,8 +114,6 @@ AWS には 2026-12-20 に公開して動きを確かめ、そのあと費用を�
 | タイムライン | 投稿の詳細 | プロフィール |
 |---|---|---|
 | <a href="docs/screenshots/sp-timeline.png"><img src="docs/screenshots/sp-timeline.png" width="240" alt="スマホのタイムライン。下にメニュー、右下に投稿のボタン"></a> | <a href="docs/screenshots/sp-post.png"><img src="docs/screenshots/sp-post.png" width="240" alt="スマホの投稿の詳細"></a> | <a href="docs/screenshots/sp-profile.png"><img src="docs/screenshots/sp-profile.png" width="240" alt="スマホのプロフィール"></a> |
-
-画面設計書の S-09（「ページが見つかりません」の画面）は、まだ作っていません。今は、ない URL を開くとタイムラインに移ります。
 
 </details>
 
@@ -166,7 +165,7 @@ React・Spring Boot・PostgreSQL・AWS は、課題の指定です。その中�
 | 種類 | 件数と結果 | 確かめること |
 |---|---|---|
 | サーバー（JUnit） | 312件・失敗0 | 判断の単体テスト、SQL のテスト、API から DB まで通す結合テスト |
-| 画面（Vitest） | 192件・失敗0 | 関数・フック・部品。日本語の変換中の動きも |
+| 画面（Vitest） | 195件・失敗0 | 関数・フック・部品。日本語の変換中の動きも |
 | E2E（Playwright） | 42件 × 6ブラウザ ＝ 252件・失敗0 | 操作の流れ30件、アクセシビリティ（WCAG 2.1 AA）6件、横幅 320px のはみ出し6件 |
 
 - **6つのブラウザ**：Chrome・Edge・Firefox・WebKit（Safari の中身）と、試験用のスマホの Chrome・Safari。本物のスマホでは、まだ確かめていません

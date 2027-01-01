@@ -120,7 +120,7 @@
 - 画面：S-03 タイムライン、S-04 投稿詳細、M-01 投稿・編集モーダル、M-03 確認ダイアログ（[screen-design.md](../screen-design.md)）
 - テーブル：`posts`・`post_media`（[database-design.md](../database-design.md)）。画像・動画は S3（[infrastructure.md](../infrastructure.md)）
 
-## 7. この文書で新しく決めたこと（確認をお願いします）
+## 7. この文書で新しく決めたこと
 
 - 本文は必須（画像・動画だけの投稿はできない）。テキスト中心の SNS のため
 - 画像4枚と動画1本は混ぜない（X と同じ）
